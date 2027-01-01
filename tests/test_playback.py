@@ -322,45 +322,106 @@ def test_seek_when_paused_and_seek_to_end_then_replay(playback):
     assert player.calls[-2:] == [("seek", 0), ("play",)]
 
 
-def test_cue_recovers_from_a_decoder_landing_after_the_requested_position(playback):
+@pytest.fixture
+def opening_recovery(playback, monkeypatch):
     controller, players = playback
-    controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 1)
-    player = players[-1]
-    player.loaded()
-    player.at = 64_580
-    player.frame(64_600, 64_633)
-    assert controller.state == "seeking" and not controller.frameVisible
-    assert player.audioOutput().isMuted()
-    QCoreApplication.processEvents()
-    assert player.calls[-2:] == [("seek", 54_400), ("play",)]
-    player.at = 59_630
-    player.frame(59_650, 59_683)
-    assert not controller.frameVisible
-    player.at = 59_990
-    player.frame(59_990, 60_023)
-    assert controller.frameVisible and controller.state == "paused"
-    assert player.calls[-1] == ("pause",)
-    assert not player.audioOutput().isMuted()
+    requests = []
 
+    def request(owner, path, target_ms, finished):
+        assert owner is controller and path == Path("synthetic.mts").absolute()
+        requests.append((target_ms, finished))
 
-def test_closing_a_tile_cancels_the_scheduled_corrective_seek(playback):
-    controller, players = playback
-    controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 1)
-    player = players[-1]
-    player.loaded()
-    player.at = 64_580
-    player.frame(64_600, 64_633)
-    controller.close()
-    QCoreApplication.processEvents()
-    assert controller.state == "empty"
-    assert [value for action, *value in player.calls if action == "seek"] == [[60_000]]
-
-
-def test_corrective_seek_allows_time_to_decode_the_preroll(playback):
-    controller, players = playback
+    monkeypatch.setattr("multi_tile_player.playback.request_previous_keyframe", request)
     assert controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 1)
     player = players[-1]
     player.loaded()
+    return controller, player, requests
+
+
+@pytest.mark.parametrize(("keyframe", "rewind"), [(54_500, 54_400), (None, 52_000)])
+def test_opening_recovers_forward_landing_with_accelerated_preroll(opening_recovery, monkeypatch, keyframe, rewind):
+    controller, player, requests = opening_recovery
+    player.rate = 1.25
+    player.frame(64_600, 64_633)
+    assert controller.state == "seeking" and not controller.frameVisible
+    assert player.audioOutput().isMuted()
+    assert [target for target, _ in requests] == [60_000]
+
+    # The keyframe lookup and the retry both use the existing seek deadline.
+    monkeypatch.setattr(controller._timeout, "start", lambda *_: pytest.fail("seek deadline restarted"))
+    requests[0][1](keyframe)
+    assert player.calls[-3:] == [("rate", 2.0), ("seek", rewind), ("play",)]
+    assert controller._timeout.interval() == 20_000
+    player.frame(-1, None)
+    player.frame(59_650, 59_683)
+    player.frame(64_600, 64_633)
+    assert len(requests) == 1
+    assert not controller.frameVisible
+
+    monkeypatch.setattr(player, "playbackState", lambda: player.PlaybackState.PlayingState)
+    player.frame(59_990, 60_023)
+    assert player.calls[-1] == ("pause",)
+    assert not controller.frameVisible and player.rate == 2.0
+    player.frame(60_720, 60_753)
+    assert player.videoSink().videoFrame().startTime() == 60_720_000
+    monkeypatch.setattr(player, "playbackState", lambda: player.PlaybackState.PausedState)
+    player.playbackStateChanged.emit(player.PlaybackState.PausedState)
+    assert controller.frameVisible and controller.state == "paused"
+    assert player.videoSink().videoFrame().startTime() == 59_990_000
+    assert player.calls[-1] == ("rate", 1.25)
+    assert not player.audioOutput().isMuted()
+
+
+def test_closing_during_opening_keyframe_lookup_ignores_late_result(opening_recovery):
+    controller, player, requests = opening_recovery
+    player.frame(64_600, 64_633)
+    assert len(requests) == 1
+    controller.close()
+    requests[0][1](54_500)
+    assert controller.state == "empty"
+    assert [value for action, *value in player.calls if action == "seek"] == [[60_000]]
+    assert not any(call[0] == "rate" for call in player.calls)
+
+
+def test_opening_recovery_timeout_restores_rate_and_releases_tile(opening_recovery):
+    controller, player, requests = opening_recovery
+    player.frame(64_600, 64_633)
+    requests[0][1](54_500)
+    assert player.rate == 2.0
+    controller._timeout.timeout.emit()
+    assert controller.state == "failed" and not controller.frameVisible
+    assert "開始位置へのシーク" in controller.message
+    assert player.rate == 1.0 and player.audioOutput() is None
+
+
+def test_opening_recovery_restores_audio_and_rate_after_pausing(playback, audio_checks, monkeypatch):
+    controller, players = playback
+    monkeypatch.setattr("multi_tile_player.playback.request_previous_keyframe",
+                        lambda _owner, _path, _pos, finished: finished(54_500))
+    assert controller.open_media(Path("gap.mp4"), "gap", "from_start", 1)
+    player = players[-1]
+    player.audio_count, player.audio_track = 1, 0
+    player.loaded()
+    audio_checks[0][2](True)
+    player.frame(64_600, 64_633)
+    assert player.rate == 2.0 and player.activeAudioTrack() == -1
+    monkeypatch.setattr(player, "playbackState", lambda: player.PlaybackState.PlayingState)
+    player.frame(60_000, 60_033)
+    assert not controller.frameVisible
+    assert player.rate == 2.0 and player.activeAudioTrack() == -1
+    monkeypatch.setattr(player, "playbackState", lambda: player.PlaybackState.PausedState)
+    player.playbackStateChanged.emit(player.PlaybackState.PausedState)
+    assert controller.frameVisible and controller.state == "paused"
+    assert player.calls[-2:] == [("audio", 0), ("rate", 1.0)]
+
+
+def test_ordinary_corrective_seek_allows_time_to_decode_the_preroll(playback):
+    controller, players = playback
+    assert controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 0)
+    player = players[-1]
+    player.loaded()
+    player.frame(0, 33)
+    assert controller.seek(60_000)
     seek_timeout = controller._timeout.interval()
 
     player.at = 67_800

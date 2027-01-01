@@ -19,9 +19,9 @@ END_PREROLL_MS = 300
 FRAME_TOLERANCE_MS = 150
 SEEK_PREROLL_MARGIN_MS = 1000
 MAX_SEEK_OVERSHOOT_MS = 15_000
-MOVE_KEYFRAME_MARGIN_MS = 100
-MOVE_FALLBACK_PREROLL_MS = 8_000
-MOVE_RECOVERY_RATE = 2.0
+KEYFRAME_MARGIN_MS = 100
+KEYFRAME_FALLBACK_PREROLL_MS = 8_000
+KEYFRAME_RECOVERY_RATE = 2.0
 MOVE_ROLLBACK_GRACE_MS = 250
 
 
@@ -77,6 +77,7 @@ class Cue:
     waiting_for_pause: bool = False
     restore_audio_track: int | None = None
     restore_playback_rate: float | None = None
+    opening_frame: QVideoFrame | None = None
     move_seek_started: bool = False
     rollback_stopping: bool = False
 
@@ -332,6 +333,9 @@ class TilePlayback(QObject):
             if not (contains_target or close_after):
                 self._correct_overshoot(player, cue, start_us // 1000)
                 return
+        if cue.opening and cue.restore_playback_rate is not None:
+            # Qt may deliver more frames while acknowledging the pause.
+            cue.opening_frame = QVideoFrame(frame)
         self._complete_cue(player, cue)
 
     def _correct_overshoot(self, player: QMediaPlayer, cue: Cue, frame_ms: int) -> None:
@@ -340,11 +344,12 @@ class TilePlayback(QObject):
             return
         position = player.position()
         at_frame = abs(position - frame_ms) <= FRAME_TOLERANCE_MS
-        if cue.move_origin is not None and cue.paused_preview and cue.next_state == "paused":
-            # A paused seek may advance the frame without advancing the media
-            # clock. Require one of the two clocks to confirm this seek.
+        move_preview = cue.move_origin is not None and cue.paused_preview and cue.next_state == "paused"
+        if (cue.opening and cue.seek_ms > 0) or move_preview:
+            # A seek can advance the frame while the clock still reports the
+            # request. Either timestamp can corroborate the forward landing.
             if at_frame or abs(position - cue.target_ms) <= FRAME_TOLERANCE_MS:
-                self._retry_move_overshoot(player, cue)
+                self._retry_keyframe_overshoot(player, cue)
             return
         if cue.seek_ms == 0 or not at_frame or drift > MAX_SEEK_OVERSHOOT_MS:
             return
@@ -366,24 +371,24 @@ class TilePlayback(QObject):
 
         QTimer.singleShot(0, self, retry)
 
-    def _retry_move_overshoot(self, player: QMediaPlayer, cue: Cue) -> None:
+    def _retry_keyframe_overshoot(self, player: QMediaPlayer, cue: Cue) -> None:
         path = self._source_path
         if path is None:
             return
         cue.correction_pending = True
-        cue.corrections = 2  # The dedicated move recovery gets one attempt.
+        cue.corrections = 2  # The accelerated recovery gets one attempt.
 
         def checked(keyframe_ms: int | None) -> None:
             if self._cue is not cue or self._player is not player:
                 return
             if keyframe_ms is not None and 0 < cue.target_ms - keyframe_ms <= MAX_SEEK_OVERSHOOT_MS:
-                before = keyframe_ms - MOVE_KEYFRAME_MARGIN_MS
+                before = keyframe_ms - KEYFRAME_MARGIN_MS
             else:
-                before = cue.target_ms - MOVE_FALLBACK_PREROLL_MS
+                before = cue.target_ms - KEYFRAME_FALLBACK_PREROLL_MS
             cue.seek_ms = max(0, before)
             cue.paused_preview = False
             cue.restore_playback_rate = player.playbackRate()
-            player.setPlaybackRate(MOVE_RECOVERY_RATE)
+            player.setPlaybackRate(KEYFRAME_RECOVERY_RATE)
             if self._cue is not cue or self._player is not player:
                 return
             cue.correction_pending = False
@@ -420,6 +425,10 @@ class TilePlayback(QObject):
             if self._cue is not cue or self._player is not player:
                 return
         self._cancel_cue()
+        if cue.opening_frame is not None and self._sink is not None:
+            self._sink.setVideoFrame(cue.opening_frame)
+            if self._player is not player or self._cue is not None:
+                return
         self._frame_visible = True
         self._state = cue.next_state
         if cue.next_state == "playing" and cue.paused_preview:
