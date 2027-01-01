@@ -401,6 +401,11 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <p>この操作は必須です。ホイール移動は一括ボタンと同じ移動秒数を使い、先頭と末尾の範囲に収めます。移動前の再生・一時停止状態は維持します。</p>
 <p>閉じるボタンなどの操作は、それぞれの操作だけを実行します。空き枠には再生操作を行いません。</p></section>
 
+<section id="video-display"><h2>タイルは映像と細いシークバーを中心にする</h2>
+<p>各タイルの大部分を映像に割り当てます。映像は元の縦横比を保ち、画面に収まる最大サイズで表示します。縦横比が枠と異なる場合は余白ができます。</p>
+<p>下端に細いシークバーを置きます。クリックやドラッグで、その動画だけを指定位置へ移動できます。ファイル名と再生時間は下端の小さな一行にまとめます。シークバーを操作しても再生・一時停止は切り替わりません。</p>
+<p>閉じるボタンは映像の右上に重ね、マウスを置いたときやキーボードでフォーカスしたときに表示します。ホバーできない入力環境では常に表示します。一括操作はタイルの外に置きます。</p></section>
+
 <section id="fill"><h2>空き枠と未使用の動画を一つずつ対応させる</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">枠の状態</th><th scope="col">「実行」</th><th scope="col">処理</th></tr></thead><tbody>
 <tr><th scope="row">空きがある</th><td>有効</td><td>左上から行ごとに空き枠を確認します。未使用の候補をランダムに割り当てます。</td></tr>
@@ -425,6 +430,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <section id="acceptance"><h2>受け入れ時に確認する</h2>
 <ul><li>異なる長さの動画を3つ開き、先頭基準と末尾基準の開始位置が動画ごとに決まる。</li><li>再生中と一時停止中の動画が混在していても、全対象が同じ設定秒数だけ移動する。</li><li>4枠を埋めた後に2枠を閉じると、「実行」でその2枠だけが埋まる。</li><li>同じ動画へのショートカットが複数あっても、管理中のプレーヤー間で重複しない。</li><li>候補不足や起動失敗があっても、成功した枠が残り、空き枠を再試行できる。</li></ul>
 <p>マウス操作の確認では、2本以上を開きます。片方の映像上でホイールと左クリックを操作し、対象だけの再生位置と状態が変わることを確認します。</p>
+<p>片方のシークバーをドラッグしても、他の動画の位置や再生状態が変わらないことを確認します。縦長と横長の動画で、映像全体が枠内に収まることも確認します。</p>
 <p>現行の起点は <a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py">video_play.py</a> です。新機能はこの仕様書で定義しています。</p></section>
 </main><script data-ve-kit>
 // Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
