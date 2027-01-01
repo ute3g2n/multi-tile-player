@@ -189,7 +189,6 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   .tile :is(.tile-info, .dismiss) { opacity: 0; pointer-events: none; }
   .tile:is(:hover, :focus-within) :is(.tile-info, .dismiss) { opacity: 1; pointer-events: auto; }
   .tiles.show-seekbars .tile-info { opacity: 1; pointer-events: auto; }
-  .tiles.show-seekbars .tile:not(:hover, :focus-within) .time-row { visibility: hidden; }
 }
 @media (hover: none) {
   .reveal { opacity: 1; pointer-events: auto; }
@@ -218,7 +217,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
     <button type="button" class="secondary media-button" id="toggle" aria-label="全て再生／一時停止" aria-keyshortcuts="Space" title="全て再生／一時停止（Space）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 5 10 7-10 7V5Zm12 0h3v14h-3zm5 0h3v14h-3z"/></svg></button><button type="button" class="secondary" id="clean">全て終了</button>
     <button class="primary" type="button" id="launch">開く</button>
   </div>
-  <div class="tools"><label class="seekbar-option" title="オンで全タイルに常時表示、オフでマウスを置いたタイルに表示"><input type="checkbox" id="seekbar-visible">シークバー表示</label><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
+  <div class="tools"><label class="seekbar-option" title="シークバー、ファイル名、再生時間を表示。オンでは全タイルに常時表示"><input type="checkbox" id="seekbar-visible">シークバー表示</label><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
 <aside class="settings" id="settings" aria-label="再生設定" hidden>
   <div class="settings-head"><h2>再生設定</h2><button class="secondary" id="settings-close" type="button">閉じる</button></div>
   <section><h3>動画の選択</h3>
