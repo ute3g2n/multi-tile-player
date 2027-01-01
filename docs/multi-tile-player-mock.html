@@ -80,7 +80,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 .empty { display: grid; place-content: center; gap: 4px; text-align: center; padding: 6px; color: var(--quiet); }
 .empty small { color: var(--quiet); }
 .tile-info { position: absolute; inset: auto 0 0; z-index: 1; padding: 0 9px 4px; background: #0b101bdd; }
-.time-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; color: var(--quiet); font-size: .76rem; }
+.time-row { position: absolute; inset: auto 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 2px 9px; background: #0b101bdd; color: var(--quiet); font-size: .76rem; }
 .filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .seek {
@@ -128,6 +128,8 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 .count, .tag { border: 1px solid var(--edge); border-radius: 99px; padding: 2px 7px; font-size: .72rem; color: var(--accent); }
 .tag { color: var(--quiet); }
 .tools { margin-inline-start: auto; }
+.seekbar-option { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 3px 6px; background: #101624; color: var(--ink); white-space: nowrap; }
+.seekbar-option input { margin: 0; accent-color: var(--accent); }
 .message { position: fixed; inset: auto 8px 8px auto; z-index: 6; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
 .message.error { width: max-content; max-width: calc(100% - 16px); height: auto; padding: 5px 9px; clip-path: none; color: #ffaeaa; background: #161b28; border: 1px solid var(--edge); border-radius: 6px; }
 .primary, .secondary {
@@ -186,6 +188,8 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 @media (hover: hover) {
   .tile :is(.tile-info, .dismiss) { opacity: 0; pointer-events: none; }
   .tile:is(:hover, :focus-within) :is(.tile-info, .dismiss) { opacity: 1; pointer-events: auto; }
+  .tiles.show-seekbars .tile-info { opacity: 1; pointer-events: auto; }
+  .tiles.show-seekbars .tile:not(:hover, :focus-within) .time-row { visibility: hidden; }
 }
 @media (hover: none) {
   .reveal { opacity: 1; pointer-events: auto; }
@@ -214,7 +218,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
     <button type="button" class="secondary media-button" id="toggle" aria-label="全て再生／一時停止" aria-keyshortcuts="Space" title="全て再生／一時停止（Space）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 5 10 7-10 7V5Zm12 0h3v14h-3zm5 0h3v14h-3z"/></svg></button><button type="button" class="secondary" id="clean">全て終了</button>
     <button class="primary" type="button" id="launch">開く</button>
   </div>
-  <div class="tools"><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
+  <div class="tools"><label class="seekbar-option" title="オンで全タイルに常時表示、オフでマウスを置いたタイルに表示"><input type="checkbox" id="seekbar-visible">シークバー表示</label><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
 <aside class="settings" id="settings" aria-label="再生設定" hidden>
   <div class="settings-head"><h2>再生設定</h2><button class="secondary" id="settings-close" type="button">閉じる</button></div>
   <section><h3>動画の選択</h3>
@@ -277,7 +281,8 @@ function libraryEntries(library) {
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
 const settingsKey = 'multi-tile-player.settings';
 const seekFields = [ui.seconds,ui['wheel-seconds']];
-const preferenceFields = [ui.library,ui.filter,ui.cols,ui.rows,ui.mode,ui.minutes,...seekFields];
+const seekbarSetting = ui['seekbar-visible'];
+const preferenceFields = [ui.library,ui.filter,ui.cols,ui.rows,ui.mode,ui.minutes,seekbarSetting,...seekFields];
 function readPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}');
@@ -287,6 +292,7 @@ function readPreferences() {
   } catch { return {}; }
 }
 function validPreference(field) {
+  if (field === seekbarSetting) return true;
   if (field === ui.filter) {
     try { new RegExp(field.value); return true; } catch { return false; }
   }
@@ -297,8 +303,9 @@ function validPreference(field) {
 const preferences = readPreferences();
 function savePreference(field) {
   if (!validPreference(field)) return;
-  preferences[field.id] = field.value;
-  try { localStorage.setItem(settingsKey, JSON.stringify({...preferences, ...readPreferences(), [field.id]:field.value})); }
+  const value = field === seekbarSetting ? String(field.checked) : field.value;
+  preferences[field.id] = value;
+  try { localStorage.setItem(settingsKey, JSON.stringify({...preferences, ...readPreferences(), [field.id]:value})); }
   catch { notify('このブラウザーでは設定を次回まで保存できません。',true); }
 }
 function restorePreferences() {
@@ -306,6 +313,13 @@ function restorePreferences() {
   for (const field of preferenceFields) {
     const value = preferences[field.id];
     if (typeof value !== 'string') continue;
+    if (field === seekbarSetting) {
+      if (value === 'true' || value === 'false') {
+        field.checked = value === 'true';
+        restored = true;
+      }
+      continue;
+    }
     const fallback = field.value;
     field.value = value;
     if (validPreference(field)) restored = true;
@@ -446,6 +460,7 @@ function watchPixelRatio() {
   }, { once:true });
 }
 function renderControls() {
+  ui.tiles.classList.toggle('show-seekbars',seekbarSetting.checked);
   const count = occupied().length;
   const full = count === slots.length;
   const validLayout = dimsValid();
@@ -568,6 +583,10 @@ for (const field of layoutFields) field.addEventListener('input',() => {
 });
 for (const field of [ui.library,ui.minutes,ui.mode,...seekFields]) field.addEventListener('input',() => {
   savePreference(field);
+  renderControls();
+});
+seekbarSetting.addEventListener('change',() => {
+  savePreference(seekbarSetting);
   renderControls();
 });
 function stepSeconds(field,direction) {
