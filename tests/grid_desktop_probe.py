@@ -43,9 +43,12 @@ def main():
     assert len(set(audio)) == count
     assert len({player.source().toLocalFile() for player in players}) == count
     assert all(player.hasAudio() and not output.isMuted() for player, output in zip(players, audio))
-    assert all(tile.frameVisible and tile.state == "playing" for tile in old)
+    assert all(tile.frameVisible and tile.state == "paused" for tile in old)
     assert not child(window, "openButton").property("enabled")
 
+    QTest.keyClick(window, Qt.Key.Key_Space)
+    assert all(tile.state == "playing" for tile in old)
+    assert wait_for(old[3].positionChanged, lambda: all(tile.positionMs >= 500 for tile in old))
     click(window, "tileInput_1")
     assert old[1].state == "paused" and old[3].state == "playing"
     previous = old[1].positionMs
@@ -110,6 +113,7 @@ def main():
     assert wait_for(grid.changed, lambda: not grid.busy), grid.message
     assert grid.occupied == count
     assert grid.tile_at(0) is not old[0] and grid.tile_at(2) is not old[2]
+    assert grid.tile_at(0).state == grid.tile_at(2).state == "paused"
     assert grid.tile_at(1) is old[1] and grid.tile_at(3) is old[3]
     assert child(window, "tileVideoOutput_1") is survivor_output
     assert old[1].state == "paused" and old[1].positionMs == paused_position
@@ -129,7 +133,7 @@ def main():
     click(window, "openButton")
     assert wait_for(grid.changed, lambda: not grid.busy), grid.message
     assert grid.occupied == count
-    assert all(grid.tile_at(index).state == "playing" for index in range(count))
+    assert all(grid.tile_at(index).state == "paused" for index in range(count))
 
     window.close()
     assert grid.occupied == 0

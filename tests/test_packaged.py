@@ -212,6 +212,11 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
             return color.red() > 175 and color.green() < 85 and color.blue() > 175
 
         assert wait_for(drew_fixture, 22), "The packaged QML window did not draw the synthetic video"
+        QTest.qWait(1200)
+        assert any(
+            item.element_info.name == "00:00:00 / 00:00:30"
+            for item in controls.descendants(control_type="Text")
+        ), "The packaged player advanced before a play command"
         assert len(windows()) == 1
         assert shortcut.read_bytes() == shortcut_bytes
         control_named("シークバー").click_input()

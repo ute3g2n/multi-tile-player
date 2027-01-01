@@ -117,7 +117,7 @@ def playback(app):
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def test_waits_for_load_and_correct_frame_then_retains_on_end_and_replays(playback):
+def test_opens_paused_at_the_requested_frame_then_retains_on_end_and_replays(playback):
     controller, players = playback
     assert controller.open_media(Path("test.mkv"), "test", "from_start", 1)
     player = players[-1]
@@ -132,8 +132,13 @@ def test_waits_for_load_and_correct_frame_then_retains_on_end_and_replays(playba
     player.frame(0, 33)
     assert not controller.frameVisible
     player.frame(60_000, 60_033)
-    assert controller.state == "playing" and controller.frameVisible
+    assert controller.state == "paused" and controller.frameVisible
+    assert player.calls[-1] == ("pause",)
+    assert not controller.wants_playback()
     assert not player.audioOutput().isMuted()
+    controller.toggle()
+    assert controller.state == "playing" and controller.frameVisible
+    assert player.calls[-1] == ("play",)
     player.ended()
     assert controller.state == "ended" and controller.frameVisible
     assert not any(call[0] == "stop" for call in player.calls)
@@ -155,7 +160,6 @@ def test_seek_when_paused_and_seek_to_end_then_replay(playback):
     player = players[-1]
     player.loaded()
     player.frame(0, 33)
-    controller.toggle()
     assert controller.state == "paused"
     assert controller.seek(60_000)
     player.frame(145_000, 145_033)
@@ -186,7 +190,8 @@ def test_cue_recovers_from_a_decoder_landing_after_the_requested_position(playba
     assert not controller.frameVisible
     player.at = 59_990
     player.frame(59_990, 60_023)
-    assert controller.frameVisible and controller.state == "playing"
+    assert controller.frameVisible and controller.state == "paused"
+    assert player.calls[-1] == ("pause",)
     assert not player.audioOutput().isMuted()
 
 
@@ -225,7 +230,6 @@ def test_corrective_seek_keeps_paused_preview_muted_until_target(playback):
     player = players[-1]
     player.loaded()
     player.frame(0, 33)
-    controller.set_playing(False)
     assert controller.seek(60_000)
     assert player.calls[-1] == ("seek", 60_000)
 
@@ -248,7 +252,6 @@ def test_play_requested_during_paused_correction_survives_synchronous_frame(play
     player = players[-1]
     player.loaded()
     player.frame(0, 33)
-    controller.set_playing(False)
     assert controller.seek(60_000)
     player.at = 64_600
     player.frame(64_600, 64_633)
@@ -281,7 +284,7 @@ def test_new_seek_supersedes_a_scheduled_corrective_seek(playback):
     assert controller.state == "seeking" and not controller.frameVisible
     assert player.audioOutput().isMuted()
     player.frame(80_000, 80_033)
-    assert controller.state == "playing" and controller.frameVisible
+    assert controller.state == "paused" and controller.frameVisible
     assert not player.audioOutput().isMuted()
 
 
@@ -347,11 +350,11 @@ def test_synchronous_pause_failure_cannot_restore_released_state(playback, durin
     player.loaded()
     player.frame(0, 33)
     if during_seek:
-        controller.toggle()
         assert controller.seek(60_000)
         player.fail_on_pause = True
         player.frame(60_000, 60_033)
     else:
+        controller.set_playing(True)
         player.fail_on_pause = True
         controller.toggle()
     assert controller.state == "failed" and not controller.frameVisible

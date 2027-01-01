@@ -169,7 +169,7 @@ class TilePlayback(QObject):
             if start.position_ms and not player.isSeekable():
                 self._fail("指定した開始位置にシークできません。")
                 return
-            self._begin_cue(player, start.position_ms, "ended" if start.at_end else "playing")
+            self._begin_cue(player, start.position_ms, "ended" if start.at_end else "paused")
         elif status == QMediaPlayer.MediaStatus.EndOfMedia:
             if self._state == "seeking":
                 cue = self._cue

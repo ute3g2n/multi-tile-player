@@ -96,7 +96,7 @@ def main():
     click(window, "openButton")
     leave_bar(window)
     playback = grid.tile_at(0)
-    assert wait_for(playback.changed, lambda: playback.state == "playing"), playback.message
+    assert wait_for(playback.changed, lambda: playback.state == "paused"), playback.message
     video = child(window, "tileVideoOutput_0")
     tile = child(window, "playbackTile_0")
     assert 59_900 <= playback.positionMs < 62_000, playback.positionMs
@@ -110,6 +110,11 @@ def main():
     assert wait_for(window.frameSwapped, lambda: center().blue() > 170)
     assert video.property("contentRect").height() < tile.height()
     assert color_at(window, tile, tile.width() / 2, 2).value() < 25
+    initial_position = playback.positionMs
+    QTest.qWait(300)
+    assert playback.state == "paused" and playback.positionMs == initial_position
+    click(window, "tileInput_0")
+    assert playback.state == "playing"
     assert wait_for(playback.changed, lambda: playback.state == "ended")
     assert playback.frameVisible and center().blue() > 170
 

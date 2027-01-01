@@ -89,6 +89,9 @@ def transport(app, tmp_path, monkeypatch):
     for player in players:
         player.loaded()
         finish(player)
+    assert first.state == second.state == "paused"
+    QTest.keyClick(window, Qt.Key.Key_Space)
+    assert first.state == second.state == "playing"
     try:
         yield window, grid, (first, second), players, store
     finally:

@@ -31,9 +31,7 @@ def main():
     assert taskbar.auto_hidden()
     click(window, "openButton")
     tile = grid.tile_at(0)
-    assert wait_for(tile.changed, lambda: tile.state == "playing"), tile.message
-    click(window, "tileInput_0")
-    assert tile.state == "paused"
+    assert wait_for(tile.changed, lambda: tile.state == "paused"), tile.message
     position = tile.positionMs
 
     click(window, "fullscreenButton")
