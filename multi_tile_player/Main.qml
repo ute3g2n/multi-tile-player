@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtMultimedia
 
 ApplicationWindow {
     id: root
@@ -14,6 +15,8 @@ ApplicationWindow {
     title: "Multi-Tile Player"
     color: "#10151a"
     required property var settings
+    required property var playback
+    onClosing: playback.close()
 
     header: ToolBar {
         RowLayout {
@@ -31,8 +34,10 @@ ApplicationWindow {
                 objectName: "openButton"
                 text: "開く"
                 onClicked: {
-                    if (root.settings.open_candidates(filterSetting.draftText))
+                    if (root.settings.open_candidates(filterSetting.draftText)) {
                         filterSetting.resetDraft()
+                        root.settings.play_candidate()
+                    }
                 }
             }
             Label {
@@ -76,6 +81,66 @@ ApplicationWindow {
                 height: tileGrid.tileHeight
                 color: "#151c23"
                 border.color: "#303a45"
+            }
+        }
+        Rectangle {
+            objectName: "playbackTile"
+            width: tileGrid.tileWidth
+            height: tileGrid.tileHeight
+            visible: root.playback.state !== "empty" && width >= 3 && height >= 3
+            color: "black"
+            clip: true
+
+            VideoOutput {
+                id: tileVideo
+                objectName: "tileVideoOutput"
+                anchors.fill: parent
+                visible: root.playback.frameVisible
+                fillMode: VideoOutput.PreserveAspectFit
+                endOfStreamPolicy: VideoOutput.KeepLastFrame
+                Component.onCompleted: root.playback.attach_output(tileVideo)
+            }
+            Label {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: controls.left
+                anchors.margins: 4
+                text: root.playback.message || (root.playback.state === "loading" ? "読み込み中…" : "")
+                wrapMode: Text.Wrap
+                color: "white"
+            }
+            Row {
+                id: controls
+                anchors.right: parent.right
+                anchors.top: parent.top
+                spacing: 2
+                Button {
+                    objectName: "tilePlayPause"
+                    text: root.playback.state === "playing" ? "一時停止" : "再生"
+                    enabled: ["playing", "paused", "ended"].includes(root.playback.state)
+                    onClicked: root.playback.toggle()
+                }
+                Button {
+                    objectName: "tileClose"
+                    text: "閉じる"
+                    onClicked: root.playback.close()
+                }
+            }
+            Slider {
+                id: positionSlider
+                objectName: "tileSeek"
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                to: Math.max(1, root.playback.durationMs)
+                enabled: root.playback.durationMs > 0 && ["playing", "paused", "ended"].includes(root.playback.state)
+                live: false
+                Accessible.name: "再生位置"
+                Binding on value {
+                    value: root.playback.positionMs
+                    when: !positionSlider.pressed
+                }
+                onMoved: root.playback.seek(value)
             }
         }
     }

@@ -3,6 +3,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QEventLoop, QObject, QPointF, QTimer, Qt
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 from multi_tile_player.app import create_engine
@@ -31,7 +32,7 @@ def wait_for(signal, predicate, timeout=8000):
 
 
 def child(window, name):
-    item = window.findChild(QObject, name)
+    item = window.findChild(QQuickItem, name)
     assert item is not None, name
     return item
 
@@ -57,17 +58,19 @@ def main():
     engine = create_engine(store)
     window, = engine.rootObjects()
     assert QTest.qWaitForWindowExposed(window, 3000)
-    playback = child(window, "tilePlayback")
+    playback = window.property("playback")
     click(window, "openButton")
     assert wait_for(playback.changed, lambda: playback.state == "playing"), playback.message
     video = child(window, "tileVideoOutput")
-    tile = child(window, "tile_0")
+    tile = child(window, "playbackTile")
     assert 59_900 <= playback.positionMs < 62_000, playback.positionMs
     player = playback.findChild(QObject, "tileMediaPlayer")
     assert player.hasAudio() and player.audioOutput() is not None and not player.audioOutput().isMuted()
-    assert video.property("contentRect").height() < tile.height()
-    center = lambda: color_at(window, tile, tile.width() / 2, tile.height() / 2)
+    def center():
+        return color_at(window, tile, tile.width() / 2, tile.height() / 2)
+
     assert wait_for(window.frameSwapped, lambda: center().blue() > 170)
+    assert video.property("contentRect").height() < tile.height()
     assert color_at(window, tile, tile.width() / 2, 2).value() < 25
     assert wait_for(playback.changed, lambda: playback.state == "ended")
     assert playback.frameVisible and center().blue() > 170
@@ -88,6 +91,13 @@ def main():
     click(window, "tileClose")
     assert playback.state == "empty" and not playback.frameVisible
     assert not video.property("visible")
+    settings = window.property("settings")
+    assert settings.update("start_mode", "from_end")
+    assert settings.update("minutes", "0")
+    click(window, "openButton")
+    assert wait_for(playback.changed, lambda: playback.state == "ended"), playback.message
+    assert wait_for(window.frameSwapped, lambda: center().blue() > 170)
+    click(window, "tileClose")
     window.close()
     app.processEvents()
 

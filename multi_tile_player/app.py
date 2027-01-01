@@ -1,5 +1,6 @@
 import argparse
 import os
+import random
 import sys
 from collections import Counter
 from dataclasses import asdict, replace
@@ -11,6 +12,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from .candidates import CandidateScan, scan_candidates
+from .playback import TilePlayback
 from .settings import Settings, SettingsStore, integer, valid_filter
 
 NUMERIC_FIELDS = {"cols", "rows", "minutes", "seek_seconds", "wheel_seconds"}
@@ -41,6 +43,7 @@ class SettingsController(QObject):
         self._error = ""
         self.candidate_scan = CandidateScan()
         self._candidate_status = ""
+        self.playback = TilePlayback(self)
 
     @Property("QVariantMap", notify=changed)  # type: ignore[arg-type]
     def values(self) -> dict[str, Any]:
@@ -84,6 +87,15 @@ class SettingsController(QObject):
         self.candidateStatusChanged.emit()
         return True
 
+    @Slot()
+    def play_candidate(self) -> None:
+        if self.playback.state not in ("empty", "failed") or not self.candidate_scan.candidates:
+            return
+        candidate = random.choice(self.candidate_scan.candidates)
+        self.playback.open_media(
+            candidate.path, candidate.entry_name, self._settings.start_mode, self._settings.minutes,
+        )
+
     def _set_error(self, message: str) -> None:
         if message != self._error:
             self._error = message
@@ -124,7 +136,7 @@ class SettingsController(QObject):
 def create_engine(store: SettingsStore) -> QQmlApplicationEngine:
     engine = QQmlApplicationEngine()
     controller = SettingsController(store, engine)
-    engine.setInitialProperties({"settings": controller})
+    engine.setInitialProperties({"settings": controller, "playback": controller.playback})
     engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().with_name("Main.qml"))))
     return engine
 

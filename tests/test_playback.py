@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QCoreApplication, QEvent, QSize
 from PySide6.QtMultimedia import QMediaPlayer, QVideoFrame, QVideoFrameFormat, QVideoSink
 
 pytestmark = pytest.mark.unit
@@ -99,6 +99,7 @@ def playback(app):
     controller.attach_output(QVideoSink(controller))
     yield controller, players
     controller.close()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def test_waits_for_load_and_correct_frame_then_retains_on_end_and_replays(playback):
@@ -123,6 +124,8 @@ def test_waits_for_load_and_correct_frame_then_retains_on_end_and_replays(playba
     assert not any(call[0] == "stop" for call in player.calls)
     controller.toggle()
     assert player.calls[-2:] == [("seek", 0), ("play",)]
+    player.frame(179_967, 180_000)
+    assert not controller.frameVisible
     player.frame(0, 33)
     assert controller.state == "playing"
     controller.close()

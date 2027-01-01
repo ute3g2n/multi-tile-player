@@ -1,0 +1,263 @@
+"""Playback and cueing for one in-app video tile."""
+
+import random
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from PySide6.QtCore import QMetaObject, QObject, Property, QTimer, QUrl, Signal, SignalInstance, Slot
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
+
+MINUTE_MS = 60_000
+LOAD_TIMEOUT_MS = 8000
+END_PREROLL_MS = 300
+
+
+@dataclass(frozen=True)
+class StartPosition:
+    position_ms: int
+    duration_unknown: bool = False
+
+
+def start_position(
+    duration_ms: int, mode: str, minutes: int, choose: Callable[[int, int], int] = random.randint,
+) -> StartPosition:
+    if duration_ms <= 0:
+        return StartPosition(0, duration_unknown=True)
+    if mode == "random":
+        limit = duration_ms - 30 * MINUTE_MS
+        return StartPosition(choose(0, limit) if limit > 0 else 0)
+    offset = minutes * MINUTE_MS
+    position = offset if mode == "from_start" else duration_ms - offset
+    return StartPosition(max(0, min(position, duration_ms - 1)))
+
+
+@dataclass(frozen=True)
+class Cue:
+    target_ms: int
+    next_state: str
+
+
+class TilePlayback(QObject):
+    changed = Signal()
+    positionChanged = Signal()
+
+    def __init__(
+        self, parent: QObject | None = None,
+        player_factory: Callable[[QObject], QMediaPlayer] = QMediaPlayer,
+    ):
+        super().__init__(parent)
+        self.setObjectName("tilePlayback")
+        self._factory = player_factory
+        self._output: QObject | None = None
+        self._sink: QVideoSink | None = None
+        self._player: QMediaPlayer | None = None
+        self._cue: Cue | None = None
+        self._state = "empty"
+        self._frame_visible = False
+        self._message = ""
+        self._name = ""
+        self._mode = "random"
+        self._minutes = 0
+        self._timeout = QTimer(self)
+        self._timeout.setSingleShot(True)
+        self._timeout.timeout.connect(self._timed_out)
+
+    @Property(str, notify=changed)
+    def state(self) -> str:
+        return self._state
+
+    @Property(bool, notify=changed)
+    def frameVisible(self) -> bool:
+        return self._frame_visible
+
+    @Property(str, notify=changed)
+    def message(self) -> str:
+        return self._message
+
+    @Property(str, notify=changed)
+    def name(self) -> str:
+        return self._name
+
+    @Property(float, notify=positionChanged)
+    def positionMs(self) -> float:
+        return self._player.position() if self._player else 0
+
+    @Property(float, notify=changed)
+    def durationMs(self) -> float:
+        return self._player.duration() if self._player else 0
+
+    @Slot(QObject)
+    def attach_output(self, output: QObject) -> None:
+        self._output = output
+
+    def open_media(self, path: Path, name: str, mode: str, minutes: int) -> bool:
+        if self._output is None or self._player is not None:
+            return False
+        self._name, self._mode, self._minutes = name, mode, minutes
+        self._message = ""
+        player = self._factory(self)
+        self._player = player
+        player.setObjectName("tileMediaPlayer")
+        audio = QAudioOutput(player)
+        audio.setMuted(True)
+        player.setAudioOutput(audio)
+        if isinstance(self._output, QVideoSink):
+            player.setVideoSink(self._output)
+        else:
+            player.setVideoOutput(self._output)
+        self._sink = player.videoSink()
+        player.mediaStatusChanged.connect(lambda status: self._media_status(player, status))
+        player.errorOccurred.connect(lambda _, message: self._on_error(player, message))
+        player.durationChanged.connect(lambda _: self._notify_player(player, self.changed))
+        player.positionChanged.connect(lambda _: self._notify_player(player, self.positionChanged))
+        self._state = "loading"
+        self._timeout.start(LOAD_TIMEOUT_MS)
+        self.changed.emit()
+        player.setSource(QUrl.fromLocalFile(str(path.absolute())))
+        return True
+
+    def _notify_player(self, player: QMediaPlayer, signal: SignalInstance) -> None:
+        if player is self._player:
+            signal.emit()
+
+    def _media_status(self, player: QMediaPlayer, status: QMediaPlayer.MediaStatus) -> None:
+        if player is not self._player:
+            return
+        if status == QMediaPlayer.MediaStatus.LoadedMedia and self._state == "loading":
+            if not player.hasVideo():
+                self._fail("映像トラックが見つかりません。")
+                return
+            start = start_position(player.duration(), self._mode, self._minutes)
+            if start.duration_unknown:
+                self._message = f"{self._name}: 動画の長さを取得できないため先頭から再生します。"
+            if start.position_ms and not player.isSeekable():
+                self._fail("指定した開始位置にシークできません。")
+                return
+            at_end = start.position_ms > 0 and start.position_ms == player.duration() - 1
+            self._begin_cue(player, start.position_ms, "ended" if at_end else "playing")
+        elif status == QMediaPlayer.MediaStatus.EndOfMedia:
+            if self._state == "seeking":
+                self._fail("指定位置の映像を表示できませんでした。")
+            elif self._state in ("playing", "paused"):
+                self._state = "ended"
+                self.changed.emit()
+        elif status == QMediaPlayer.MediaStatus.InvalidMedia:
+            self._fail(player.errorString() or "動画を読み込めませんでした。")
+
+    def _begin_cue(self, player: QMediaPlayer, target_ms: int, next_state: str) -> None:
+        sink = self._sink
+        if sink is None:
+            self._fail("映像の出力先がありません。")
+            return
+        from_state = self._state
+        cue = Cue(target_ms, next_state)
+        self._cue = cue
+        self._state = "seeking"
+        self._frame_visible = False
+        player.audioOutput().setMuted(True)
+        self._timeout.start(LOAD_TIMEOUT_MS)
+        self.changed.emit()
+        sink.videoFrameChanged.connect(self._on_frame)
+        # Let the decoder produce the last frame instead of seeking beyond its timestamp.
+        position = max(0, target_ms - END_PREROLL_MS) if next_state == "ended" else target_ms
+        if from_state != "loading" or position:
+            player.setPosition(position)
+        if self._cue is cue:
+            player.play()
+
+    def _on_frame(self, frame: QVideoFrame) -> None:
+        player, cue = self._player, self._cue
+        if player is None or cue is None or not frame.isValid():
+            return
+        target_us = cue.target_ms * 1000
+        start_us, end_us = frame.startTime(), frame.endTime()
+        if start_us >= 0:
+            contains_target = start_us <= target_us < end_us
+            # A decoder may return the first frame after the requested time.
+            close_after = target_us <= start_us <= target_us + 150_000
+            if not (contains_target or close_after):
+                return
+        self._cancel_cue()
+        if cue.next_state != "playing":
+            player.pause()
+        player.audioOutput().setMuted(False)
+        self._frame_visible = True
+        self._state = cue.next_state
+        self.changed.emit()
+
+    def _cancel_cue(self) -> None:
+        if self._cue is not None and self._sink is not None:
+            self._sink.videoFrameChanged.disconnect(self._on_frame)
+        self._cue = None
+        self._timeout.stop()
+
+    def _on_error(self, player: QMediaPlayer, message: str) -> None:
+        if player is self._player:
+            self._fail(message or "動画を再生できませんでした。")
+
+    def _timed_out(self) -> None:
+        self._fail("動画の読み込みまたはシークがタイムアウトしました。")
+
+    def _fail(self, reason: str) -> None:
+        self._message = f"{self._name}: {reason}"
+        self._release()
+        self._state = "failed"
+        self.changed.emit()
+
+    @Slot()
+    def toggle(self) -> None:
+        player = self._player
+        if player is None:
+            return
+        if self._state == "ended":
+            self._begin_cue(player, 0, "playing")
+            return
+        if self._state == "playing":
+            player.pause()
+            self._state = "paused"
+        elif self._state == "paused":
+            player.play()
+            self._state = "playing"
+        else:
+            return
+        self.changed.emit()
+
+    @Slot(float, result=bool)
+    def seek(self, position_ms: float) -> bool:
+        player = self._player
+        if player is None or self._state not in ("playing", "paused", "ended"):
+            return False
+        if not player.isSeekable() or player.duration() <= 0:
+            self._message = f"{self._name}: シークできません。"
+            self.changed.emit()
+            return False
+        target = max(0, min(int(position_ms), player.duration() - 1))
+        state = "playing" if self._state == "playing" else "paused"
+        if target == player.duration() - 1:
+            state = "ended"
+        self._begin_cue(player, target, state)
+        return True
+
+    def _release(self) -> None:
+        self._cancel_cue()
+        player, self._player = self._player, None
+        self._sink = None
+        self._frame_visible = False
+        if player is not None:
+            player.stop()
+            player.setVideoSink(None)  # type: ignore[arg-type]
+            player.setAudioOutput(None)  # type: ignore[arg-type]
+            player.setSource(QUrl())
+            player.deleteLater()
+            if self._output is not None and not isinstance(self._output, QVideoSink):
+                QMetaObject.invokeMethod(self._output, "clearOutput")  # type: ignore[call-overload]
+        self.positionChanged.emit()
+
+    @Slot()
+    def close(self) -> None:
+        self._release()
+        self._state = "empty"
+        self._name = ""
+        self._message = ""
+        self.changed.emit()
