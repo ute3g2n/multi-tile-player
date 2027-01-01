@@ -1,8 +1,8 @@
 import argparse
 import os
-import random
 import sys
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
@@ -12,6 +12,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from .candidates import CandidateScan, scan_candidates
+from .grid import TileGrid
 from .playback import TilePlayback
 from .settings import Settings, SettingsStore, integer, valid_filter
 
@@ -36,18 +37,26 @@ class SettingsController(QObject):
     errorChanged = Signal()
     candidateStatusChanged = Signal()
 
-    def __init__(self, store: SettingsStore, parent: QObject | None = None):
+    def __init__(
+        self, store: SettingsStore, parent: QObject | None = None,
+        tile_factory: Callable[[QObject], TilePlayback] = TilePlayback,
+    ):
         super().__init__(parent)
         self._store = store
         self._settings = store.load()
         self._error = ""
         self.candidate_scan = CandidateScan()
         self._candidate_status = ""
-        self.playback = TilePlayback(self)
+        self.grid = TileGrid(self, player_factory=tile_factory)
+        self.grid.dimensionsChanged.connect(self.changed.emit)
+
+    def _dimensions(self) -> tuple[int, int]:
+        return self.grid.dimensions or (self._settings.cols, self._settings.rows)
 
     @Property("QVariantMap", notify=changed)  # type: ignore[arg-type]
     def values(self) -> dict[str, Any]:
         values = asdict(self._settings)
+        values["cols"], values["rows"] = self._dimensions()
         # Let QML display integers exactly even outside the range of a JS Number.
         for field in NUMERIC_FIELDS:
             values[field] = str(values[field])
@@ -87,14 +96,21 @@ class SettingsController(QObject):
         self.candidateStatusChanged.emit()
         return True
 
-    @Slot()
-    def play_candidate(self) -> None:
-        if self.playback.state not in ("empty", "failed") or not self.candidate_scan.candidates:
-            return
-        candidate = random.choice(self.candidate_scan.candidates)
-        self.playback.open_media(
-            candidate.path, candidate.entry_name, self._settings.start_mode, self._settings.minutes,
+    @Slot(str, result=bool)
+    def filter_valid(self, expression: str) -> bool:
+        return valid_filter(expression)
+
+    @Slot(str, result=bool)
+    def open_tiles(self, expression: str) -> bool:
+        cols, rows = self._dimensions()
+        if not self.grid.can_fill(cols * rows) or not self.open_candidates(expression):
+            return False
+        cols, rows = self._dimensions()
+        self.grid.fill(
+            self.candidate_scan.candidates, cols, rows,
+            self._settings.start_mode, self._settings.minutes,
         )
+        return True
 
     def _set_error(self, message: str) -> None:
         if message != self._error:
@@ -104,6 +120,9 @@ class SettingsController(QObject):
     @Slot(str, "QVariant", result=bool)  # type: ignore[arg-type]
     def update(self, name: str, value: Any) -> bool:
         if name not in self._settings.__dataclass_fields__ or name == "filter_history":
+            return False
+        if name in ("cols", "rows") and self.grid.dimensions is not None:
+            self._set_error("分割数を変更するには、動画をすべて閉じてください。")
             return False
         if name == "filter_text" and not valid_filter(value):
             self._set_error("正規表現の構文が正しくありません。")
@@ -136,7 +155,7 @@ class SettingsController(QObject):
 def create_engine(store: SettingsStore) -> QQmlApplicationEngine:
     engine = QQmlApplicationEngine()
     controller = SettingsController(store, engine)
-    engine.setInitialProperties({"settings": controller, "playback": controller.playback})
+    engine.setInitialProperties({"settings": controller, "grid": controller.grid})
     engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().with_name("Main.qml"))))
     return engine
 

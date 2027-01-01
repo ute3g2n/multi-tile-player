@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QCoreApplication, QEvent, QObject
 
 from multi_tile_player.candidates import Candidate, scan_candidates
 from multi_tile_player.playback import TilePlayback
@@ -46,6 +46,7 @@ def grid(app):
     model = TileGrid(player_factory=FakeTile, sample=choose)
     yield model
     model.close_all()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def attach(model, slots):
@@ -165,3 +166,4 @@ def test_settings_grid_dimensions_cannot_change_during_load_or_playback(tmp_path
     grid.close_all()
     assert controller.update("cols", "3")
     assert store.load().cols == 3
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

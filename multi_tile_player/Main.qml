@@ -15,8 +15,8 @@ ApplicationWindow {
     title: "Multi-Tile Player"
     color: "#10151a"
     required property var settings
-    required property var playback
-    onClosing: playback.close()
+    required property var grid
+    onClosing: grid.close_all()
 
     header: ToolBar {
         RowLayout {
@@ -33,19 +33,31 @@ ApplicationWindow {
             Button {
                 objectName: "openButton"
                 text: "開く"
+                enabled: !root.grid.busy
+                         && root.grid.occupied < tileGrid.gridColumns * tileGrid.gridRows
+                         && root.settings.values.video_folder.trim().length > 0
+                         && root.settings.filter_valid(filterSetting.draftText)
                 onClicked: {
-                    if (root.settings.open_candidates(filterSetting.draftText)) {
+                    if (root.settings.open_tiles(filterSetting.draftText))
                         filterSetting.resetDraft()
-                        root.settings.play_candidate()
-                    }
                 }
+            }
+            Button {
+                objectName: "endAllButton"
+                text: "全て終了"
+                onClicked: root.grid.close_all()
             }
             Label {
                 objectName: "candidateStatus"
-                text: root.settings.candidateStatus
+                text: root.grid.message
+                      ? root.settings.candidateStatus + " ／ " + root.grid.message
+                      : root.settings.candidateStatus
                 elide: Text.ElideRight
                 Layout.fillWidth: root.settings.error.length === 0
                 visible: root.settings.error.length === 0
+                HoverHandler { id: statusHover }
+                ToolTip.visible: statusHover.hovered && truncated
+                ToolTip.text: text
             }
             Label {
                 text: root.settings.error
@@ -83,81 +95,89 @@ ApplicationWindow {
                 border.color: "#303a45"
             }
         }
-        Rectangle {
-            objectName: "playbackTile"
-            width: tileGrid.tileWidth
-            height: tileGrid.tileHeight
-            visible: root.playback.state !== "empty" && width >= 3 && height >= 3
-            color: "black"
-            clip: true
+        Repeater {
+            model: root.grid
+            delegate: Rectangle {
+                id: assignedTile
+                required property int slotNumber
+                required property var tileController
+                objectName: "playbackTile_" + slotNumber
+                x: (slotNumber % tileGrid.gridColumns) * tileGrid.tileWidth
+                y: Math.floor(slotNumber / tileGrid.gridColumns) * tileGrid.tileHeight
+                width: tileGrid.tileWidth
+                height: tileGrid.tileHeight
+                visible: assignedTile.tileController.state !== "empty" && width >= 3 && height >= 3
+                color: "black"
+                clip: true
 
-            VideoOutput {
-                id: tileVideo
-                objectName: "tileVideoOutput"
-                anchors.fill: parent
-                visible: root.playback.frameVisible
-                fillMode: VideoOutput.PreserveAspectFit
-                endOfStreamPolicy: VideoOutput.KeepLastFrame
-                Component.onCompleted: root.playback.attach_output(tileVideo)
-            }
-            Label {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: controls.left
-                anchors.margins: 4
-                text: root.playback.message || (root.playback.state === "loading" ? "読み込み中…" : "")
-                wrapMode: Text.Wrap
-                color: "white"
-            }
-            Row {
-                id: controls
-                anchors.right: parent.right
-                anchors.top: parent.top
-                spacing: 2
-                Button {
-                    objectName: "tilePlayPause"
-                    text: root.playback.state === "playing" ? "一時停止" : "再生"
-                    enabled: ["playing", "paused", "ended"].includes(root.playback.state)
-                    onClicked: root.playback.toggle()
+                VideoOutput {
+                    id: tileVideo
+                    objectName: "tileVideoOutput_" + assignedTile.slotNumber
+                    anchors.fill: parent
+                    visible: assignedTile.tileController.frameVisible
+                    fillMode: VideoOutput.PreserveAspectFit
+                    endOfStreamPolicy: VideoOutput.KeepLastFrame
+                    Component.onCompleted: root.grid.attach(assignedTile.tileController, tileVideo)
                 }
-                Button {
-                    objectName: "tileClose"
-                    text: "閉じる"
-                    onClicked: root.playback.close()
+                Label {
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: controls.left
+                    anchors.margins: 4
+                    text: assignedTile.tileController.message || (assignedTile.tileController.state === "loading" ? "読み込み中…" : "")
+                    wrapMode: Text.Wrap
+                    color: "white"
                 }
-            }
-            Slider {
-                id: positionSlider
-                objectName: "tileSeek"
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                to: Math.max(1, root.playback.durationMs)
-                enabled: root.playback.durationMs > 0 && ["playing", "paused", "ended"].includes(root.playback.state)
-                live: false
-                Accessible.name: "再生位置"
-                property real valueBeforePress: 0
-                function submitSeek(): void {
-                    if (!root.playback.seek(value))
-                        value = root.playback.positionMs
+                Row {
+                    id: controls
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    spacing: 2
+                    Button {
+                        objectName: "tilePlayPause_" + assignedTile.slotNumber
+                        text: assignedTile.tileController.state === "playing" ? "一時停止" : "再生"
+                        enabled: ["playing", "paused", "ended"].includes(assignedTile.tileController.state)
+                        onClicked: assignedTile.tileController.toggle()
+                    }
+                    Button {
+                        objectName: "tileClose_" + assignedTile.slotNumber
+                        text: "閉じる"
+                        onClicked: root.grid.close_tile(assignedTile.slotNumber)
+                    }
                 }
-                onPressedChanged: {
-                    if (pressed)
-                        valueBeforePress = value
-                    else if (value !== valueBeforePress)
-                        submitSeek()
-                    else
-                        value = root.playback.positionMs
-                }
-                onMoved: {
-                    if (!pressed)
-                        submitSeek()
-                }
-                Connections {
-                    target: root.playback
-                    function onPositionChanged() {
-                        if (!positionSlider.pressed)
-                            positionSlider.value = root.playback.positionMs
+                Slider {
+                    id: positionSlider
+                    objectName: "tileSeek_" + assignedTile.slotNumber
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    to: Math.max(1, assignedTile.tileController.durationMs)
+                    enabled: assignedTile.tileController.durationMs > 0 && ["playing", "paused", "ended"].includes(assignedTile.tileController.state)
+                    live: false
+                    Accessible.name: "再生位置"
+                    property real valueBeforePress: 0
+                    function submitSeek(): void {
+                        if (!assignedTile.tileController.seek(value))
+                            value = assignedTile.tileController.positionMs
+                    }
+                    onPressedChanged: {
+                        if (pressed)
+                            valueBeforePress = value
+                        else if (value !== valueBeforePress)
+                            submitSeek()
+                        else
+                            value = assignedTile.tileController.positionMs
+                    }
+                    onMoved: {
+                        if (!pressed)
+                            submitSeek()
+                    }
+                    Connections {
+                        target: assignedTile.tileController
+                        function onPositionChanged() {
+                            if (!positionSlider.pressed)
+                                positionSlider.value = assignedTile.tileController.positionMs
+                        }
                     }
                 }
             }
@@ -226,11 +246,13 @@ ApplicationWindow {
                     key: "cols"
                     caption: "列数"
                     fieldName: "columnsField"
+                    enabled: root.grid.occupied === 0
                 }
                 SettingField {
                     key: "rows"
                     caption: "行数"
                     fieldName: "rowsField"
+                    enabled: root.grid.occupied === 0
                 }
                 Label { text: "開始モード" }
                 ComboBox {

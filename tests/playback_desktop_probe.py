@@ -22,10 +22,13 @@ def wait_for(signal, predicate, timeout=8000):
         if predicate():
             loop.quit()
 
-    signal.connect(changed)
+    # A render notification can arrive while the scene graph is still working.
+    # Observe pixels on the GUI thread after that notification has returned.
+    signal.connect(changed, Qt.ConnectionType.QueuedConnection)
     try:
         timer.start(timeout)
-        loop.exec()
+        if not predicate():
+            loop.exec()
         return predicate()
     finally:
         signal.disconnect(changed)
@@ -33,8 +36,15 @@ def wait_for(signal, predicate, timeout=8000):
 
 def child(window, name):
     item = window.findChild(QQuickItem, name)
-    assert item is not None, name
-    return item
+    if item is not None:
+        return item
+    items = [window.contentItem()]
+    while items:
+        item = items.pop()
+        if item.objectName() == name:
+            return item
+        items.extend(item.childItems())
+    raise AssertionError(name)
 
 
 def click(window, name):
@@ -58,11 +68,12 @@ def main():
     engine = create_engine(store)
     window, = engine.rootObjects()
     assert QTest.qWaitForWindowExposed(window, 3000)
-    playback = window.property("playback")
+    grid = window.property("grid")
     click(window, "openButton")
+    playback = grid.tile_at(0)
     assert wait_for(playback.changed, lambda: playback.state == "playing"), playback.message
-    video = child(window, "tileVideoOutput")
-    tile = child(window, "playbackTile")
+    video = child(window, "tileVideoOutput_0")
+    tile = child(window, "playbackTile_0")
     assert 59_900 <= playback.positionMs < 62_000, playback.positionMs
     player = playback.findChild(QObject, "tileMediaPlayer")
     assert player.hasAudio() and player.audioOutput() is not None and not player.audioOutput().isMuted()
@@ -77,13 +88,13 @@ def main():
     assert wait_for(playback.changed, lambda: playback.state == "ended")
     assert playback.frameVisible and center().blue() > 170
 
-    click(window, "tilePlayPause")
+    click(window, "tilePlayPause_0")
     assert wait_for(playback.changed, lambda: playback.state == "playing"), playback.message
     assert playback.positionMs < 1000
     assert wait_for(window.frameSwapped, lambda: center().red() > 170)
-    click(window, "tilePlayPause")
+    click(window, "tilePlayPause_0")
     assert playback.state == "paused"
-    slider = child(window, "tileSeek")
+    slider = child(window, "tileSeek_0")
     handle_width = slider.property("handle").width()
     slider_position = (
         slider.property("leftPadding") + handle_width / 2
@@ -99,18 +110,19 @@ def main():
     assert wait_for(playback.changed, lambda: playback.state == "ended"), playback.message
     assert playback.frameVisible and center().blue() > 170
 
-    click(window, "tileClose")
-    assert playback.state == "empty" and not playback.frameVisible
-    assert not video.property("visible")
+    click(window, "tileClose_0")
+    assert grid.tile_at(0) is None
     settings = window.property("settings")
     assert settings.update("start_mode", "from_end")
     assert settings.update("minutes", "0")
     click(window, "openButton")
+    playback = grid.tile_at(0)
+    tile = child(window, "playbackTile_0")
     assert wait_for(playback.changed, lambda: playback.state == "ended"), playback.message
     assert wait_for(window.frameSwapped, lambda: center().blue() > 170)
-    click(window, "tileClose")
+    click(window, "tileClose_0")
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert playback.findChild(QObject, "tileMediaPlayer") is None
+    assert grid.tile_at(0) is None
     media.rename(media.with_name("released.mp4"))
     window.close()
     app.processEvents()

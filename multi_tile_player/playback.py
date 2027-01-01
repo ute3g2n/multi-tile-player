@@ -195,6 +195,7 @@ class TilePlayback(QObject):
         if self._cue is cue:
             player.play()
 
+    @Slot(QVideoFrame)
     def _on_frame(self, frame: QVideoFrame) -> None:
         player, cue = self._player, self._cue
         if player is None or cue is None or not frame.isValid():
