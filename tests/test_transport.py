@@ -1,0 +1,204 @@
+import pytest
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QInputMethodEvent, QKeyEvent, QWheelEvent
+from PySide6.QtQuick import QQuickItem
+from PySide6.QtTest import QTest
+
+from test_playback import FakePlayer
+from test_window import close
+
+from multi_tile_player.app import SettingsController, create_engine
+from multi_tile_player.playback import TilePlayback
+from multi_tile_player.settings import Settings, SettingsStore
+
+pytestmark = pytest.mark.qml
+
+
+def item(window, name):
+    pending = [window.contentItem()]
+    while pending:
+        node = pending.pop()
+        if node.objectName() == name:
+            return node
+        pending.extend(node.childItems())
+    result = window.findChild(QQuickItem, name)
+    assert result is not None, name
+    return result
+
+
+def point(node, x=0.5, y=0.5):
+    return node.mapToScene(QPointF(node.width() * x, node.height() * y)).toPoint()
+
+
+def click(window, name):
+    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point(item(window, name)))
+
+
+def wheel(window, slot, dy, dx=0, *, inverted=False, pixels=QPoint()):
+    local = point(item(window, f"tileInput_{slot}"))
+    event = QWheelEvent(
+        QPointF(local), QPointF(window.mapToGlobal(local)), pixels, QPoint(dx, dy),
+        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, inverted,
+    )
+    QCoreApplication.sendEvent(window, event)
+
+
+def finish(player):
+    start = player.at // 33 * 33
+    player.frame(start, start + 33)
+
+
+@pytest.fixture
+def transport(app, tmp_path, monkeypatch):
+    media = tmp_path / "media"
+    media.mkdir()
+    for number in range(2):
+        (media / f"clip{number}.mp4").touch()
+    store = SettingsStore(tmp_path / "settings.json")
+    store.save(Settings(video_folder=str(media), rows=1, cols=2, seek_seconds=7, wheel_seconds=3))
+    def controller(settings, owner):
+        return SettingsController(settings, owner, tile_factory=lambda parent: TilePlayback(parent, FakePlayer))
+
+    monkeypatch.setattr("multi_tile_player.app.SettingsController", controller)
+    engine = create_engine(store)
+    window, = engine.rootObjects()
+    assert QTest.qWaitForWindowExposed(window, 3000)
+    click(window, "openButton")
+    grid = window.property("grid")
+    first, second = grid.tile_at(0), grid.tile_at(1)
+    assert first is not None and second is not None
+    players = [tile.findChild(FakePlayer) for tile in (first, second)]
+    for player in players:
+        player.loaded()
+        finish(player)
+    try:
+        yield window, grid, (first, second), players, store
+    finally:
+        close(engine, window)
+
+
+def test_mouse_dispatch_and_wheel_detents_are_local(transport):
+    window, grid, (first, second), (one, two), store = transport
+    click(window, "tileInput_0")
+    assert (first.state, second.state) == ("paused", "playing")
+
+    wheel(window, 0, -45)
+    wheel(window, 1, -75)
+    assert [one.at, two.at] == [0, 0]
+    wheel(window, 0, -75)
+    finish(one)
+    assert [one.at, two.at] == [3_000, 0]
+    assert (first.state, second.state) == ("paused", "playing")
+
+    wheel(window, 0, -240)
+    wheel(window, 0, -120)
+    finish(one)
+    assert [one.at, two.at] == [12_000, 0]
+    wheel(window, 0, 0, 240)
+    wheel(window, 0, 0, pixels=QPoint(0, -200))
+    assert one.at == 12_000
+    wheel(window, 0, 120)
+    finish(one)
+    assert one.at == 9_000
+    wheel(window, 0, 120, inverted=True)
+    finish(one)
+    assert one.at == 12_000
+
+    field = item(window, "wheelSecondsField")
+    field.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(window, Qt.Key.Key_0)
+    wheel(window, 0, -120)
+    assert one.at == 12_000
+    assert store.load().wheel_seconds == 3
+    click(window, "tileClose_1")
+    assert grid.tile_at(1) is None
+    assert first.state == "paused" and one.at == 12_000
+
+
+def test_common_shortcuts_drag_clamping_and_failure_are_independent(transport):
+    window, grid, (first, second), (one, two), _ = transport
+    click(window, "tileInput_0")
+    QTest.keyClick(window, Qt.Key.Key_Space)
+    assert (first.state, second.state) == ("paused", "paused")
+    repeat = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier, " ", True)
+    QCoreApplication.sendEvent(window, repeat)
+    assert (first.state, second.state) == ("paused", "paused")
+
+    slider = item(window, "tileSeek_0")
+    start = point(slider, 0.08)
+    end = point(slider, 0.55)
+    QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
+    QTest.mouseMove(window, end)
+    QTest.mouseRelease(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, end)
+    finish(one)
+    assert 50_000 < one.at < 150_000 and two.at == 0
+    assert first.state == "paused"
+    previous = one.at
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    finish(one)
+    finish(two)
+    assert [one.at, two.at] == [previous + 7_000, 7_000]
+
+    two.can_seek = False
+    QTest.keyClick(window, Qt.Key.Key_Left)
+    finish(one)
+    assert [one.at, two.at] == [previous, 7_000]
+    assert second.name in grid.transportMessage and "シーク" in grid.transportMessage
+    two.can_seek = True
+
+    one.at = 179_000
+    wheel(window, 0, -120)
+    one.frame(179_967, 180_000)
+    assert first.state == "ended" and first.frameVisible
+    click(window, "allPlayPause")
+    finish(one)
+    assert (first.state, second.state) == ("playing", "playing")
+    assert [one.at, two.at] == [0, 7_000]
+    QTest.keyClick(window, Qt.Key.Key_Left)
+    finish(one)
+    finish(two)
+    assert [one.at, two.at] == [0, 0]
+
+
+def test_editors_ime_steppers_and_enter_focus(transport):
+    window, _, (first, second), (one, two), store = transport
+    assert "秒送り" in item(window, "allSeekForward").property("accessibleLabel")
+    assert "再生" in item(window, "allPlayPause").property("accessibleLabel")
+    field = item(window, "seekSecondsField")
+    field.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(window, Qt.Key.Key_0)
+    assert not item(window, "allSeekForward").property("enabled")
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    assert [one.at, two.at] == [0, 0]
+    QTest.keyClick(window, Qt.Key.Key_Return)
+    assert store.load().seek_seconds == 7
+
+    click(window, "seekSecondsDown")
+    click(window, "seekSecondsDown")
+    click(window, "wheelSecondsUp")
+    assert (store.load().seek_seconds, store.load().wheel_seconds) == (1, 8)
+
+    click(window, "settingsButton")
+    filter_input = item(window, "filterField")
+    filter_input.forceActiveFocus()
+    QCoreApplication.sendEvent(window, QInputMethodEvent("かな", []))
+    QTest.keyClick(window, Qt.Key.Key_Space)
+    QTest.keyClick(window, Qt.Key.Key_Left)
+    assert [one.at, two.at] == [0, 0]
+    assert (first.state, second.state) == ("playing", "playing")
+    QCoreApplication.sendEvent(window, QInputMethodEvent("", []))
+    combo = item(window, "startModeField")
+    combo.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    assert [one.at, two.at] == [0, 0]
+    click(window, "settingsButton")
+
+    forward = item(window, "allSeekForward")
+    forward.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Return)
+    finish(one)
+    finish(two)
+    assert [one.at, two.at] == [1_000, 1_000]
+    assert (first.state, second.state) == ("playing", "playing")
