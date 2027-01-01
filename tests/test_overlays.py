@@ -7,6 +7,7 @@ from PySide6.QtTest import QTest
 from test_playback import FakePlayer
 from test_transport import click, item, point
 from test_transport import transport as transport_fixture
+from test_window import close, window_from
 
 transport = transport_fixture
 
@@ -23,6 +24,92 @@ def until(condition: Callable[[], bool]):
 
 def rect(node):
     return (node.x(), node.y(), node.width(), node.height())
+
+
+def test_toolbar_pin_is_saved_and_restored(transport):
+    window, _, _, _, store = transport
+    QTest.mouseMove(window, QPoint(20, 2))
+    until(lambda: window.property("operationBarOpen"))
+    click(window, "showOperationBarCheck")
+    assert store.load().show_operation_bar
+    QTest.mouseMove(window, QPoint(window.width() - 3, window.height() - 3))
+    QTest.qWait(220)
+    assert window.property("operationBarOpen")
+
+    window.hide()
+    engine, reopened = window_from(store.path)
+    try:
+        assert QTest.qWaitForWindowExposed(reopened, 3000)
+        assert item(reopened, "showOperationBarCheck").property("checked")
+        assert reopened.property("operationBarOpen")
+        click(reopened, "showOperationBarCheck")
+        assert not store.load().show_operation_bar
+        QTest.mouseMove(reopened, QPoint(reopened.width() - 3, reopened.height() - 3))
+        until(lambda: not reopened.property("operationBarOpen"))
+    finally:
+        close(engine, reopened)
+
+
+def test_open_hover_offers_reopening_when_every_slot_is_filled(transport):
+    window, grid, (first, second), _, _ = transport
+    open_button = item(window, "openButton")
+    direct = item(window, "openMissingMenuItem")
+    reopen = item(window, "reopenAllMenuItem")
+    QTest.mouseMove(window, QPoint(20, 2))
+    until(lambda: window.property("operationBarOpen"))
+    QTest.mouseMove(window, point(open_button))
+    until(reopen.isVisible)
+    assert not direct.isEnabled()
+    QTest.mouseMove(window, QPoint(window.width() - 3, window.height() - 3))
+    until(lambda: not reopen.isVisible())
+    QTest.mouseMove(window, QPoint(20, 2))
+    until(lambda: window.property("operationBarOpen"))
+    QTest.mouseMove(window, point(open_button))
+    until(reopen.isVisible)
+    click(window, "openButton")
+    assert (grid.tile_at(0), grid.tile_at(1)) == (first, second)
+    QTest.mouseMove(window, point(reopen))
+    QTest.qWait(220)
+    assert reopen.isVisible()
+    click(window, "reopenAllMenuItem")
+    assert grid.occupied == 2
+    assert grid.tile_at(0) is not first and grid.tile_at(1) is not second
+    assert not reopen.isVisible()
+    grid.close_all()
+    QTest.mouseMove(window, point(open_button))
+    QTest.qWait(220)
+    assert not reopen.isVisible()
+
+
+def test_open_menu_keyboard_space_activates_the_focused_action(transport):
+    window, grid, (first, second), _, _ = transport
+    QTest.mouseMove(window, QPoint(20, 2))
+    until(lambda: window.property("operationBarOpen"))
+    item(window, "openButton").forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Down)
+    reopen = item(window, "reopenAllMenuItem")
+    until(reopen.hasActiveFocus)
+    QTest.keyClick(window, Qt.Key.Key_Space)
+    assert grid.occupied == 2
+    assert grid.tile_at(0) is not first and grid.tile_at(1) is not second
+
+
+def test_open_menu_and_direct_click_only_fill_vacancies(transport):
+    window, grid, (_, survivor), _, _ = transport
+    for action in ("openMissingMenuItem", "openButton"):
+        grid.close_tile(0)
+        QTest.mouseMove(window, QPoint(20, 2))
+        until(lambda: window.property("operationBarOpen"))
+        QTest.mouseMove(window, point(item(window, "openButton")))
+        until(item(window, "openMissingMenuItem").isVisible)
+        click(window, action)
+        replacement = grid.tile_at(0)
+        assert replacement is not None and replacement is not survivor
+        assert grid.tile_at(1) is survivor and survivor.state == "playing"
+        player = replacement.findChild(FakePlayer)
+        player.loaded()
+        player.frame(0, 33)
+        assert replacement.state == "paused"
 
 
 def test_overlays_hover_touch_and_setting_leave_video_geometry_unchanged(transport):

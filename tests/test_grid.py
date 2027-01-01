@@ -268,6 +268,26 @@ def test_all_end_cancels_an_open_before_the_grid_can_reserve(folder_controller):
     assert controller.grid.occupied == 1
 
 
+def test_reopen_scan_failure_leaves_existing_tile_running(folder_controller):
+    controller, store = folder_controller
+    assert controller.open_tiles("clip")
+    original, = attach(controller.grid, (0,))
+    original.notify("playing")
+    assert controller.update("video_folder", str(store.path.parent / "missing"))
+    assert not controller.reopen_tiles("clip")
+    assert controller.grid.tile_at(0) is original and original.state == "playing"
+
+
+def test_all_end_cancels_reopening_during_tile_removal(folder_controller):
+    controller, _ = folder_controller
+    assert controller.open_tiles("clip")
+    original, = attach(controller.grid, (0,))
+    original.notify("paused")
+    controller.grid.rowsAboutToBeRemoved.connect(controller.close_all)
+    assert not controller.reopen_tiles("clip")
+    assert controller.grid.occupied == 0
+
+
 def test_other_instance_changes_dimensions_only_for_the_next_grid(folder_controller):
     from multi_tile_player.app import SettingsController
 

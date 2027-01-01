@@ -27,10 +27,10 @@ def test_defaults_and_round_trip(settings_types, paths):
     assert asdict(defaults) == {
         "video_folder": "", "filter_text": "", "cols": 4, "rows": 4,
         "start_mode": "random", "minutes": 0, "seek_seconds": 10,
-        "wheel_seconds": 10, "filter_history": (), "show_seek_bars": False,
+        "wheel_seconds": 10, "filter_history": (), "show_seek_bars": False, "show_operation_bar": False,
     }
     assert not path.exists()
-    changed = settings("動画 空白", "#", 2, 3, "from_end", 5, 7, 13, ("#",), True)
+    changed = settings("動画 空白", "#", 2, 3, "from_end", 5, 7, 13, ("#",), True, show_operation_bar=True)
     store.save(changed)
     assert store_type(path, legacy).load() == changed
     assert json.loads(path.read_text(encoding="utf-8"))["filter_history"] == ["#"]
@@ -75,7 +75,7 @@ def test_invalid_fields_use_defaults_independently(settings_types, paths):
     path.parent.mkdir()
     path.write_text(json.dumps({
         "cols": 0, "rows": -2, "minutes": -1, "seek_seconds": True,
-        "wheel_seconds": 0, "start_mode": "bad", "show_seek_bars": 1,
+        "wheel_seconds": 0, "start_mode": "bad", "show_seek_bars": 1, "show_operation_bar": "true",
         "filter_text": "[", "video_folder": "valid", "filter_history": ["#", "#", "A", 1],
         "unexpected": "ignored",
     }), encoding="utf-8")

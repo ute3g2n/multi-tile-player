@@ -23,6 +23,7 @@ class Settings:
     wheel_seconds: int = 10
     filter_history: tuple[str, ...] = ()
     show_seek_bars: bool = False
+    show_operation_bar: bool = False
 
 
 def valid_filter(value: object) -> bool:
@@ -74,8 +75,9 @@ def normalized(raw: dict[str, Any], *, legacy: bool = False) -> Settings:
         values["filter_text"] = expression
     if raw.get("start_mode") in ("random", "from_start", "from_end"):
         values["start_mode"] = raw["start_mode"]
-    if type(raw.get("show_seek_bars")) is bool:
-        values["show_seek_bars"] = raw["show_seek_bars"]
+    for name in ("show_seek_bars", "show_operation_bar"):
+        if type(raw.get(name)) is bool:
+            values[name] = raw[name]
     history = raw.get("filter_history")
     entries = list(history) if isinstance(history, (list, tuple)) else []
     if legacy and expression and valid_filter(expression):

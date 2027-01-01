@@ -175,6 +175,10 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
 
         controls = Desktop(backend="uia").window(handle=hwnd).wrapper_object()
 
+        def find_control(name):
+            return next((item for item in controls.descendants()
+                         if item.element_info.name == name and item.is_enabled()), None)
+
         def control_named(name):
             win32api.SetCursorPos(point(65, 94))
             QTest.qWait(75)
@@ -182,14 +186,7 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
             QTest.qWait(300)
             win32api.SetCursorPos(point(65, 18))
 
-            def find():
-                return next(
-                         (item for item in controls.descendants()
-                     if item.element_info.name == name and item.is_enabled()),
-                    None,
-                )
-
-            control = wait_for(find, 4)
+            control = wait_for(lambda: find_control(name), 4)
             assert control is not None, f"Packaged QML control missing: {name}"
             return control
 
@@ -228,6 +225,24 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
             item.element_info.name == "00:00:00 / 00:00:30"
             for item in controls.descendants(control_type="Text")
         ), "The move button did not return to the start and pause"
+        control_named("上部バーを常時表示").click_input()
+        assert wait_for(lambda: json.loads(settings.read_text(encoding="utf-8"))["show_operation_bar"])
+        control_named("全て再生／一時停止").invoke()
+        assert wait_for(lambda: any(
+            item.element_info.name == "00:00:01 / 00:00:30"
+            for item in controls.descendants(control_type="Text")
+        ))
+        bounds = control_named("開く").rectangle()
+        win32api.SetCursorPos(((bounds.left + bounds.right) // 2, (bounds.top + bounds.bottom) // 2))
+        reopen = wait_for(lambda: find_control("全て開き直す"), 4)
+        assert reopen, "The full grid is missing the reopen action"
+        reopen.click_input()
+        assert wait_for(drew_fixture)
+        QTest.qWait(1200)
+        assert any(
+            item.element_info.name == "00:00:00 / 00:00:30"
+            for item in controls.descendants(control_type="Text")
+        ), "Reopening did not reset playback to a paused start"
         assert len(windows()) == 1
         assert shortcut.read_bytes() == shortcut_bytes
         control_named("シークバー").click_input()

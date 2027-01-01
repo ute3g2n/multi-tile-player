@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 import win32gui
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 
@@ -49,6 +49,18 @@ def main():
 
     click(window, "fullscreenButton")
     assert wait_for(controls.changed, lambda: controls.fullScreen)
+    click(window, "showOperationBarCheck")
+    QTest.mouseMove(window, QPoint(window.width() - 10, window.height() - 10))
+    QTest.qWait(240)
+    assert window.property("operationBarOpen") and store.load().show_operation_bar
+    open_button = helpers["child"](window, "openButton")
+    QTest.mouseMove(window, open_button.mapToScene(QPointF(open_button.width() / 2, open_button.height() / 2)).toPoint())
+    reopen = helpers["child"](window, "reopenAllMenuItem")
+    assert wait_for(reopen.visibleChanged, reopen.isVisible)
+    click(window, "reopenAllMenuItem")
+    assert wait_for(grid.changed, lambda: not grid.busy)
+    assert grid.occupied == 1 and grid.tile_at(0) is not tile
+    assert grid.tile_at(0).state == "paused" and controls.fullScreen and taskbar.auto_hidden()
     click(window, "endAllButton")
     assert wait_for(controls.changed, lambda: not controls.taskbarPending)
     assert not controls.taskbarError, controls.taskbarError

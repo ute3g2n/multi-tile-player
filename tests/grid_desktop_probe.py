@@ -44,7 +44,7 @@ def main():
     assert len({player.source().toLocalFile() for player in players}) == count
     assert all(player.hasAudio() and not output.isMuted() for player, output in zip(players, audio))
     assert all(tile.frameVisible and tile.state == "paused" for tile in old)
-    assert not child(window, "openButton").property("enabled")
+    assert not child(window, "openButton").property("canFillVacancies")
 
     QTest.keyClick(window, Qt.Key.Key_Space)
     assert all(tile.state == "playing" for tile in old)

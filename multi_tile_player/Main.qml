@@ -21,7 +21,8 @@ ApplicationWindow {
     property bool barPinned: false
     property bool operationBarOpen: false
     property bool touchControls: presentation.touchAvailable
-    readonly property bool keepBarOpen: barPinned || settingsButton.checked
+    readonly property bool operationBarPinned: barPinned || settings.values.show_operation_bar
+    readonly property bool keepBarOpen: operationBarPinned || settingsButton.checked || openChoices.visible
                                        || edgeHover.hovered || barHover.hovered
                                        || (presentation.keyboardNavigation
                                            && (toolbarFocus.activeFocus || keyboardEntry.activeFocus))
@@ -53,6 +54,14 @@ ApplicationWindow {
     palette.highlight: "#c7ef92"
     palette.highlightedText: "#172310"
     onClosing: settings.close_all()
+    onActiveChanged: {
+        if (!active)
+            openChoices.close()
+    }
+    Component.onCompleted: {
+        if (keepBarOpen)
+            operationBarOpen = true
+    }
 
     FolderDialog {
         id: videoFolderDialog
@@ -106,7 +115,7 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.margins: 4
         text: "操作バー"
-        visible: root.touchControls || keyboardEntry.activeFocus
+        visible: !root.settings.values.show_operation_bar && (root.touchControls || keyboardEntry.activeFocus)
         activeFocusOnTab: false
         onClicked: root.togglePinnedBar()
     }
@@ -186,20 +195,112 @@ ApplicationWindow {
                         }
                     }
                     KeyboardButton {
+                        id: openButton
                         objectName: "openButton"
                         text: "開く"
-                        primary: true
+                        primary: canFillVacancies
                         compact: true
                         grouped: true
-                        enabled: !root.settings.opening && !root.grid.busy
-                                 && root.grid.occupied < tileGrid.gridColumns * tileGrid.gridRows
-                                 && root.settings.values.video_folder.trim().length > 0
-                                 && root.settings.filter_valid(filterSetting.draftText)
-                        onClicked: {
+                        hoverEnabled: true
+                        readonly property bool ready: !root.settings.opening && !root.grid.busy
+                        readonly property bool validSettings: root.settings.values.video_folder.trim().length > 0
+                                                              && root.settings.filter_valid(filterSetting.draftText)
+                        readonly property bool canFillVacancies: ready && validSettings
+                            && root.grid.occupied < tileGrid.gridColumns * tileGrid.gridRows
+                        readonly property bool hasOpenChoices: ready && root.grid.hasReadyTiles
+                        enabled: canFillVacancies || hasOpenChoices
+                        function openVideos(reopen: bool): void {
+                            if (reopen ? !hasOpenChoices || !validSettings : !canFillVacancies)
+                                return
+                            openChoices.close()
                             if (!toolbarMinutes.commitDraft() || !panelMinutes.commitDraft())
                                 return
-                            if (root.settings.open_tiles(filterSetting.draftText))
+                            const opened = reopen ? root.settings.reopen_tiles(filterSetting.draftText)
+                                                  : root.settings.open_tiles(filterSetting.draftText)
+                            if (opened)
                                 filterSetting.resetDraft()
+                        }
+                        onClicked: openVideos(false)
+                        onHoveredChanged: {
+                            if (hovered && hasOpenChoices)
+                                openChoices.open()
+                            else if (openChoices.visible)
+                                openMenuDismiss.restart()
+                        }
+                        onHasOpenChoicesChanged: {
+                            if (!hasOpenChoices)
+                                openChoices.close()
+                        }
+                        Keys.onDownPressed: {
+                            if (hasOpenChoices) {
+                                openChoices.open()
+                                if (openMissingMenuItem.enabled)
+                                    openMissingMenuItem.forceActiveFocus(Qt.TabFocusReason)
+                                else if (reopenAllMenuItem.enabled)
+                                    reopenAllMenuItem.forceActiveFocus(Qt.TabFocusReason)
+                            }
+                        }
+
+                        Popup {
+                            id: openChoices
+                            y: openButton.height
+                            width: 150
+                            margins: 8
+                            padding: 0
+                            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                            background: Rectangle {
+                                radius: 8
+                                color: "#f0161f2a"
+                                border.color: root.controlLine
+                            }
+                            contentItem: Item {
+                                readonly property bool localTransportKeys: true
+                                implicitHeight: menuButtons.implicitHeight + 8
+                                MouseArea { anchors.fill: parent }
+                                HoverHandler {
+                                    id: openChoiceHover
+                                    onHoveredChanged: {
+                                        if (hovered)
+                                            openMenuDismiss.stop()
+                                        else
+                                            openMenuDismiss.restart()
+                                    }
+                                }
+                                ColumnLayout {
+                                    id: menuButtons
+                                    anchors.fill: parent
+                                    anchors.margins: 4
+                                    spacing: 2
+                                    KeyboardButton {
+                                        id: openMissingMenuItem
+                                        objectName: "openMissingMenuItem"
+                                        text: "不足分を開く"
+                                        compact: true
+                                        grouped: true
+                                        Layout.fillWidth: true
+                                        enabled: openButton.canFillVacancies
+                                        onClicked: openButton.openVideos(false)
+                                    }
+                                    KeyboardButton {
+                                        id: reopenAllMenuItem
+                                        objectName: "reopenAllMenuItem"
+                                        text: "全て開き直す"
+                                        compact: true
+                                        grouped: true
+                                        Layout.fillWidth: true
+                                        enabled: openButton.hasOpenChoices && openButton.validSettings
+                                        onClicked: openButton.openVideos(true)
+                                    }
+                                }
+                            }
+                            Timer {
+                                id: openMenuDismiss
+                                interval: 180
+                                onTriggered: {
+                                    if (!openButton.hovered && !openChoiceHover.hovered && !openChoices.activeFocus)
+                                        openChoices.close()
+                                }
+                            }
                         }
                     }
                     KeyboardButton {
@@ -272,40 +373,21 @@ ApplicationWindow {
                 }
                 ControlGroup {
                     id: viewControls
-                    CheckBox {
+                    ToolbarCheckBox {
+                        objectName: "showOperationBarCheck"
+                        text: "バー常時表示"
+                        Accessible.name: "上部バーを常時表示"
+                        checked: root.settings.values.show_operation_bar
+                        onToggled: {
+                            if (root.settings.update("show_operation_bar", checked))
+                                root.barPinned = false
+                            checked = Qt.binding(function() { return root.settings.values.show_operation_bar })
+                        }
+                    }
+                    ToolbarCheckBox {
                         id: showSeekBars
                         objectName: "showSeekBarsCheck"
                         text: "シークバー"
-                        implicitHeight: 30
-                        leftPadding: 4
-                        rightPadding: 4
-                        spacing: 6
-                        indicator: Rectangle {
-                            x: showSeekBars.leftPadding
-                            y: (showSeekBars.height - height) / 2
-                            implicitWidth: 14
-                            implicitHeight: 14
-                            radius: 4
-                            color: showSeekBars.checked ? root.palette.highlight : root.controlSurface
-                            border.color: showSeekBars.visualFocus ? root.palette.highlight : "#90a2b4"
-                            Text {
-                                anchors.centerIn: parent
-                                text: "✓"
-                                color: root.palette.highlightedText
-                                font.pixelSize: 11
-                                font.bold: true
-                                visible: showSeekBars.checked
-                            }
-                        }
-                        contentItem: Text {
-                            text: showSeekBars.text
-                            leftPadding: showSeekBars.indicator.width + showSeekBars.spacing
-                            color: root.overlayText
-                            font.pixelSize: 12
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                        Accessible.name: text
-                        readonly property bool localTransportKeys: true
                         checked: root.settings.values.show_seek_bars
                         onToggled: {
                             root.settings.update("show_seek_bars", checked)
@@ -428,7 +510,7 @@ ApplicationWindow {
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.margins: 6
-                    readonly property bool barStaysOpen: root.barPinned || root.touchControls
+                    readonly property bool barStaysOpen: root.operationBarPinned || root.touchControls
                         || settingsButton.checked || root.presentation.keyboardNavigation || root.transportPickerOpen
                     anchors.topMargin: root.operationBarOpen && barStaysOpen
                         ? Math.max(6, Math.min(assignedTile.height - height - tileInfo.height - 6,
@@ -835,6 +917,40 @@ ApplicationWindow {
             currentIndex = Qt.binding(function() {
                 return modePicker.modes.indexOf(root.settings.values.start_mode)
             })
+        }
+    }
+
+    component ToolbarCheckBox: CheckBox {
+        id: toolbarCheck
+        implicitHeight: 30
+        leftPadding: 4
+        rightPadding: 4
+        spacing: 6
+        Accessible.name: text
+        readonly property bool localTransportKeys: true
+        indicator: Rectangle {
+            x: toolbarCheck.leftPadding
+            y: (toolbarCheck.height - height) / 2
+            implicitWidth: 14
+            implicitHeight: 14
+            radius: 4
+            color: toolbarCheck.checked ? root.palette.highlight : root.controlSurface
+            border.color: toolbarCheck.visualFocus ? root.palette.highlight : "#90a2b4"
+            Text {
+                anchors.centerIn: parent
+                text: "✓"
+                color: root.palette.highlightedText
+                font.pixelSize: 11
+                font.bold: true
+                visible: toolbarCheck.checked
+            }
+        }
+        contentItem: Text {
+            text: toolbarCheck.text
+            leftPadding: toolbarCheck.indicator.width + toolbarCheck.spacing
+            color: root.overlayText
+            font.pixelSize: 12
+            verticalAlignment: Text.AlignVCenter
         }
     }
 

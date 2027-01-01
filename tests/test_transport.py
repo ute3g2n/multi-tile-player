@@ -171,7 +171,7 @@ def test_move_button_cues_existing_tiles_and_pauses_them(transport):
     window, grid, (first, second), (one, two), _ = transport
     button = item(window, "moveToStartButton")
     assert not button.property("enabled")  # Random start has no fixed position.
-    assert not item(window, "openButton").property("enabled")
+    assert not item(window, "openButton").property("canFillVacancies")
     two.length = 240_000
     settings = window.property("settings")
     assert settings.update("start_mode", "from_start")

@@ -150,8 +150,20 @@ class SettingsController(QObject):
 
     @Slot(str, result=bool)
     def open_tiles(self, expression: str) -> bool:
+        return self._open_tiles(expression, reopen=False)
+
+    @Slot(str, result=bool)
+    def reopen_tiles(self, expression: str) -> bool:
+        return self._open_tiles(expression, reopen=True)
+
+    def _open_tiles(self, expression: str, *, reopen: bool) -> bool:
+        if self._opening:
+            return False
         cols, rows = self._dimensions()
-        if self._opening or not self.grid.can_fill(cols * rows):
+        if reopen:
+            if self.grid.busy or not self.grid.hasReadyTiles:
+                return False
+        elif not self.grid.can_fill(cols * rows):
             return False
         self._opening = True
         self._open_cancelled = False
@@ -163,10 +175,15 @@ class SettingsController(QObject):
             if not scanned or self._open_cancelled:
                 return False
             cols, rows = self._dimensions()
-            self.grid.fill(
-                self.candidate_scan.candidates, cols, rows,
-                self._settings.start_mode, self._settings.minutes,
-            )
+            candidates = self.candidate_scan.candidates
+            settings = self._settings
+            if reopen:
+                if self.grid.busy or not self.grid.hasReadyTiles:
+                    return False
+                self.grid.close_all()
+                if self._open_cancelled:
+                    return False
+            self.grid.fill(candidates, cols, rows, settings.start_mode, settings.minutes)
             return not self._open_cancelled
         finally:
             self._opening = False
