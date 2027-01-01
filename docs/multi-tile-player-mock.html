@@ -413,7 +413,7 @@ ui.fullscreen.addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', () => {
   ui.fullscreen.textContent = document.fullscreenElement ? '全画面を終了' : '全画面';
-  updateViewSize();
+  renderControls();
 });
 const makePlayer = (clip, position, playing = false) => ({ clip, position, playing });
 let slots = restoredPreferences
@@ -458,7 +458,8 @@ function renderControls() {
   ui.launch.disabled = busy || full || !validLayout || !minutesValid;
   for (const field of seekFields) ui[field.id + '-down'].disabled = numberValid(field) && field.valueAsNumber <= 5;
   for (const button of [ui.back,ui.forward]) button.disabled = count === 0 || !numberValid(ui.seconds);
-  for (const button of [ui.toggle,ui.clean]) button.disabled = busy || count === 0;
+  ui.toggle.disabled = busy || count === 0;
+  ui.clean.disabled = busy;
 }
 function refreshTimes() {
   ui.tiles.querySelectorAll('[data-index]').forEach(tile => {
@@ -623,10 +624,19 @@ document.addEventListener('keydown',event => {
   event.preventDefault();
   if (!action.disabled && !(event.key === ' ' && event.repeat)) action.click();
 });
-ui.clean.addEventListener('click',() => {
+ui.clean.addEventListener('click',async () => {
+  busy = true;
   slots.fill(null);
   render();
-  notify('全ての枠を閉じました。配置を変更できます。');
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    notify('全ての枠を閉じました。配置を変更できます。');
+  } catch {
+    notify('全プレイヤーを終了しました。全画面を解除できませんでした。',true);
+  } finally {
+    busy = false;
+    renderControls();
+  }
   ui.launch.focus();
 });
 setInterval(() => {

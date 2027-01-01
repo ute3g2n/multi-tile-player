@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="ja" data-register="blueprint">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Tile Player｜実装・テスト計画</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M18 40V24l14-8 14 8v16l-14 8-14-8Z' fill='none' stroke='%23fbbf24' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2338bdf8'/%3E%3C/svg%3E">
+<style data-ve-kit>
+/* visual-explainer kit. The renderer inlines this file at <link rel="stylesheet" data-ve-kit>.
+   Tokens sit in :where(), so a page's own :root rules (topic motif, a named palette) always win.
+   A page picks its register with <html data-register="instrument|blueprint|paper|editorial">; Instrument is the default. */
+
+/* scale, shared by every register */
+:where(:root) {
+  color-scheme: light dark;
+  --t-label: .75rem; --t-small: .875rem; --t-body: 1rem; --t-lead: 1.25rem; --t-h2: 1.625rem; --t-h1: clamp(2.25rem, 5.5vw, 4rem);
+  --s-1: .25rem; --s-2: .5rem; --s-3: .75rem; --s-4: 1rem; --s-5: 1.5rem; --s-6: 2rem; --s-7: 3rem; --s-8: 4.5rem;
+  --r-1: 4px; --r-2: 10px;
+  --ease: cubic-bezier(.16,1,.3,1); --fast: 150ms; --med: 300ms; --slow: 500ms;
+}
+
+/* Instrument (default): Geist, near-black and amber; dark first */
+:where(:root) {
+  --bg: light-dark(#f4f5f3, #0b0d0c); --surface: light-dark(#ffffff, #121614); --border: light-dark(#dfe3e0, #1f2522); --border-bright: light-dark(#888e8b, #5e6662);
+  --text: light-dark(#121614, #e6ebe8); --text-dim: light-dark(#545e59, #919d97); --accent: light-dark(#955700, #f2a93b); --accent-dim: light-dark(rgba(149,87,0,.12), rgba(242,169,59,.14));
+  --ok: light-dark(#1c7443, #6fcf97); --warn: light-dark(#7a5e00, #e8c547); --risk: light-dark(#b0341e, #ef6f5c); --info: light-dark(#1a6890, #6cb6e0);
+  --node-top: light-dark(var(--surface), color-mix(in srgb, var(--text) 7%, var(--surface))); --lift: light-dark(rgb(18 22 20 / .12), rgb(0 0 0 / .45));
+  --font-body: 'Geist', 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+  --font-display: var(--font-body); --display-weight: 600;
+  --stage: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.5px) 0 0 / 20px 20px;
+}
+
+/* Blueprint: IBM Plex, blue-black, a 24px line grid on the stage, r-1 everywhere; dark first */
+:where(:root[data-register="blueprint"]) {
+  --bg: light-dark(#f2f6fa, #0d1520); --surface: light-dark(#ffffff, #132031); --border: light-dark(#d6e0ea, #22324a); --border-bright: light-dark(#818f9e, #596b87);
+  --text: light-dark(#0f1a26, #e3ecf5); --text-dim: light-dark(#4d6074, #92a6bb); --accent: light-dark(#a34700, #ffb547); --accent-dim: light-dark(rgba(163,71,0,.12), rgba(255,181,71,.14));
+  --ok: light-dark(#1c7443, #6fd3a0); --warn: light-dark(#776300, #e8d36a); --risk: light-dark(#b0341e, #ff7b6b); --info: light-dark(#145f99, #7cc0f0);
+  --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --r-2: 4px;
+  --stage: linear-gradient(color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px;
+}
+
+/* Paper: Newsreader headings over Atkinson Hyperlegible, ink blue; light first */
+:where(:root[data-register="paper"]) {
+  --bg: light-dark(#f7f7f4, #111316); --surface: light-dark(#ffffff, #181b1f); --border: light-dark(#e3e3dc, #262a30); --border-bright: light-dark(#8e8e8a, #62676c);
+  --text: light-dark(#17191c, #e8e8e3); --text-dim: light-dark(#575c63, #9ba1a9); --accent: light-dark(#2c4cd0, #93a6ff); --accent-dim: light-dark(rgba(44,76,208,.12), rgba(147,166,255,.14));
+  --ok: light-dark(#1d7443, #6cc492); --warn: light-dark(#836000, #e3b94d); --risk: light-dark(#b3301d, #f0806b); --info: light-dark(#1b6a94, #6fb8dc);
+  --node-top: light-dark(var(--surface), color-mix(in srgb, var(--text) 7%, var(--surface))); --lift: light-dark(rgb(18 22 20 / .12), rgb(0 0 0 / .45));
+  --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI', sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+  --font-display: 'Newsreader', Georgia, serif; --display-weight: 500;
+}
+
+/* Editorial: Instrument Serif display over Instrument Sans; light first */
+:where(:root[data-register="editorial"]) {
+  --bg: light-dark(#fbfbf9, #0f0f0f); --surface: light-dark(#f1f0ec, #1a1a19); --border: light-dark(#e2e0da, #2b2a28); --border-bright: light-dark(#8c8a85, #696763);
+  --text: light-dark(#111111, #f2f0eb); --text-dim: light-dark(#5a5853, #a4a19b); --accent: light-dark(#cc3418, #ff6e50); --accent-dim: light-dark(rgba(204,52,24,.12), rgba(255,110,80,.14));
+  --ok: light-dark(#1d7443, #6cc492); --warn: light-dark(#836000, #e3b94d); --risk: light-dark(#a01d48, #f57fa2); --info: light-dark(#1b6a94, #7cb8e8);
+  --node-top: light-dark(var(--surface), color-mix(in srgb, var(--text) 7%, var(--surface))); --lift: light-dark(rgb(18 22 20 / .12), rgb(0 0 0 / .45));
+  --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'Instrument Serif', Georgia, serif; --display-weight: 400;
+}
+
+/* An explicit choice overrides the browser's color scheme for palette tokens and native controls. */
+:where(:root) { --halo: 22%; }
+@media (prefers-color-scheme: dark) {
+  :where(:root:not([data-ve-mode])) { --halo: 32%; }
+}
+:where(:root[data-ve-mode="light"]) { color-scheme: light; }
+:where(:root[data-ve-mode="dark"]) { color-scheme: dark; --halo: 32%; }
+
+/* base */
+html { font-size: 17px; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.6 var(--font-body); text-wrap: pretty; font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased; }
+.ve-mode-toggle {
+  display: block;
+  justify-self: end;
+  margin-inline-start: auto;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--r-1);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-small);
+  cursor: pointer;
+}
+.ve-mode-toggle[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); }
+@media print { .ve-mode-toggle { display: none; } }
+
+::selection { background: var(--accent-dim); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+main { max-width: 64rem; margin: 0 auto; padding: var(--s-8) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
+section, figure, header { min-width: 0; }
+header { display: grid; gap: var(--s-4); }
+header + figure { margin-top: calc(var(--s-6) - var(--s-8)); }
+/* text-box trims to cap height and baseline, so gaps are measured from the letters, not the line box */
+h1, h2, .kpi .val { text-box: trim-both cap alphabetic; }
+h1 { font-size: var(--t-h1); line-height: 1.05; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: -.035em; text-wrap: balance; max-width: 16ch; margin-bottom: var(--s-2); }
+h1 .num { color: var(--accent); font-variant-numeric: tabular-nums; }
+h2 { font-size: var(--t-h2); line-height: 1.2; font-family: var(--font-display); font-weight: var(--display-weight); letter-spacing: -.015em; text-wrap: balance; }
+/* section opener: hairline, mono label in columns 1–3, h2 in 4–12, on one baseline */
+.sec-head { display: grid; gap: var(--s-3) var(--s-5); align-items: baseline; border-top: 1px solid var(--border); padding-top: var(--s-5); margin-bottom: var(--s-6); }
+@media (min-width: 52rem) { .sec-head { grid-template-columns: 3fr 9fr; } }
+/* the other opener, a bare label above the h2, gets the same gaps, so the h2 never sits on the figure below */
+section > .ve-label:has(+ h2) { margin-bottom: var(--s-3); }
+section > h2 { margin-bottom: var(--s-6); }
+h3 { font-size: var(--t-body); line-height: 1.3; font-weight: 600; }
+.eyebrow { display: flex; align-items: center; gap: var(--s-2); font: 600 var(--t-label) var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.eyebrow::before { content: ''; width: 1.25rem; height: 2px; background: currentColor; }
+.ve-label { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.caps { text-transform: uppercase; letter-spacing: .08em; font-weight: 600; color: var(--text); }
+.lead { font-size: var(--t-lead); line-height: 1.5; color: var(--text-dim); max-width: 44ch; }
+.lead b { color: var(--text); font-weight: 600; }
+.meta { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.unit { font-size: .5em; font-weight: 500; color: var(--text-dim); letter-spacing: 0; }
+code { font: .875em var(--font-mono); font-variant-ligatures: none; }
+/* prose by element, at zero specificity so a page's own rules win: the measure on a section's own text (a card or a table sets
+   its own), code blocks, bare lists, and the gaps between a section's blocks (text to text closer than a block, the line after
+   an h3 closest). The opener keeps its own gaps, so h2 gets none. */
+:where(main, section:not(.sources)) > :where(p, ul, ol) { max-width: 65ch; }
+:where(pre) { font: 500 var(--t-small)/1.55 var(--font-mono); font-variant-ligatures: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-4); overflow-x: auto; }
+:where(pre) code { font: inherit; }
+:where(main :is(ul, ol):not([class])) { padding-left: 1.25rem; display: grid; gap: var(--s-2); }
+:where(section:not(.sources) > * + :not(h2)) { margin-top: var(--s-5); }
+:where(section:not(.sources) > :is(p, ul, ol) + :is(p, ul, ol)) { margin-top: var(--s-3); }
+:where(section:not(.sources) > h3 + *) { margin-top: var(--s-2); }
+
+/* section nav for 4+ sections: a sticky bar before <main>, aligned to its column; the links alone scroll sideways on a phone, and
+   kit.js marks the section in view */
+.ve-toc { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s-4); padding: 0 max(var(--s-5), (100% - 64rem) / 2 + var(--s-5)); background: var(--bg); border-bottom: 1px solid var(--border); }
+.ve-toc > div { display: flex; flex: 1; gap: var(--s-1); min-width: 0; padding: var(--s-2) 0; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.ve-toc > div::-webkit-scrollbar { display: none; }
+.ve-toc a { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); text-decoration: none; padding: var(--s-2); border-radius: var(--r-1); white-space: nowrap; }
+.ve-toc a:hover { color: var(--text); }
+.ve-toc a[aria-current] { color: var(--text); background: var(--accent-dim); }
+.ve-toc .pos { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:where(body:has(> .ve-toc) main > *, body:has(> .ve-toc) main [id]) { scroll-margin-top: 4rem; }
+/* a.sub links an h3 subsection: the top bar leaves it out (its section is marked instead); data-layout="side" turns the bar into a
+   left column on a wide screen, where subsections show indented */
+.ve-toc a.sub { display: none; }
+@media screen and (min-width: 72rem) {
+  body:has(> .ve-toc[data-layout="side"]) main { margin-left: max(16rem, (100% - 64rem) / 2); max-width: min(64rem, 100% - 16rem); }
+  .ve-toc[data-layout="side"] { position: fixed; inset: 0 auto 0 0; width: 14rem; flex-direction: column; align-items: stretch; gap: var(--s-3); padding: var(--s-8) var(--s-4); border-bottom: 0; overflow-y: auto; }
+  .ve-toc[data-layout="side"] > div { flex: none; flex-direction: column; gap: 0; padding: 0; overflow: visible; mask-image: none; }
+  .ve-toc[data-layout="side"] a { padding: var(--s-1) var(--s-2); white-space: normal; }
+  .ve-toc[data-layout="side"] a.sub { display: block; padding-left: calc(var(--s-2) + 1.2em); }
+  .ve-toc[data-layout="side"] .pos { order: -1; padding: 0 var(--s-2); }
+}
+
+/* figure: the stage is a faint dot grid, so nodes read as objects placed on it */
+.frame { background: var(--stage), var(--bg); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-5); overflow-x: auto; }
+figcaption { font-size: var(--t-body); color: var(--text-dim); margin-top: var(--s-3); max-width: 65ch; }
+.fig-n { font: 600 var(--t-label) var(--font-mono); color: var(--text); margin-right: var(--s-2); }
+
+/* diagram kit (references/diagrams.md) */
+/* min-width keeps 14-unit labels >= 12px as rendered; narrow screens scroll the frame instead. kit/render.mjs sets --ve-min for a viewBox wider than 816. */
+.ve-svg { width: 100%; min-width: var(--ve-min, 700px); height: auto; display: block; font: 500 17px var(--font-body); }
+.ve-n .sh { fill: url(#ve-node); stroke: var(--border-bright); stroke-width: 1.5; filter: drop-shadow(0 6px 14px var(--lift)); transition: stroke var(--fast) var(--ease), opacity var(--med) var(--ease); }
+.ve-n .lid { fill: var(--node-top); }
+.ve-n.is-key .sh { fill: color-mix(in srgb, var(--accent) 11%, var(--surface)); stroke: var(--accent); stroke-width: 2; filter: drop-shadow(0 0 16px color-mix(in srgb, var(--accent) var(--halo), transparent)); }
+.ve-n text { fill: var(--text); text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+.ve-n .sub { fill: var(--text-dim); font: 500 14px var(--font-mono); }
+.ve-n .gl { fill: none; stroke: var(--text-dim); stroke-width: 1.5; stroke-linejoin: round; }
+.ve-n .ve-kind { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.ve-n.is-key .gl { stroke: var(--accent); }
+.ve-e { fill: none; stroke: var(--text-dim); stroke-width: 1.75; marker-end: url(#ve-ah); }
+.ve-e.is-hot { stroke: var(--accent); stroke-width: 2.75; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent)); }
+.ve-e.is-async { stroke-dasharray: 6 5; }
+.ve-el { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; stroke-linejoin: round; }
+.ve-el.l { text-anchor: end; } .ve-el.r { text-anchor: start; }
+/* a dashed boundary around a group, with a mono tag in its corner */
+.ve-bnd { fill: none; stroke: var(--border-bright); stroke-width: 1; stroke-dasharray: 6 5; }
+.ve-bnd-t { fill: var(--text-dim); font: 600 14px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+/* a plain mono label on a drawing (a note, a count); .key and .risk color it */
+.ve-tag { fill: var(--text-dim); font: 500 14px var(--font-mono); }
+.ve-tag.key { fill: var(--accent); } .ve-tag.risk { fill: var(--risk); }
+/* a slot in a queue or worker pool; .is-on fills it (.on is the stepper's) */
+.ve-slot { fill: var(--surface); stroke: var(--border-bright); stroke-width: 1.25; }
+.ve-slot.is-on { fill: var(--accent-dim); stroke: var(--accent); stroke-width: 1.75; }
+/* chart axes and ticks, and their labels */
+.ve-axis { fill: none; stroke: var(--border-bright); stroke-width: 1; }
+.ve-axis-t { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; font-variant-numeric: tabular-nums; }
+/* <ve-flow> on a page: its labels stay at 12 px or more, and a small drawing grows no more than 1.3× (kit/flow.mjs sets both) */
+.ve-svg.ve-flow { min-width: var(--min); max-width: var(--max); }
+/* flags on <ve-flow> parts: new, gone (an arrow also gets ✕) */
+.ve-n.is-new .sh { stroke: var(--ok); stroke-dasharray: 6 4; }
+.ve-n.is-gone .sh { stroke: var(--risk); stroke-dasharray: 3 4; opacity: .7; }
+.ve-n.is-gone text { text-decoration: line-through; }
+.ve-e.is-new { stroke: var(--ok); }
+.ve-e.is-gone { stroke: var(--risk); stroke-dasharray: 3 4; }
+/* a walked machine (references/machines.md): a state that can still reach a broken rule, the shortest way there, and the state
+   that breaks it; later rules win, so the breaking state stays red on the path */
+.ve-n.is-may-break .sh { stroke: var(--warn); } .ve-n.is-may-break:not(.is-key) .sh { fill: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
+/* in a stepper the path lights only on its last step, the full picture; elsewhere it is always lit. :where() keeps the
+   condition from adding specificity, so .is-breaks below still wins and the breaking state stays red */
+.ve-n.is-bug-path:not(:where(.ve-steps:not(.is-full) *)) .sh, .ve-e.is-bug-path:not(:where(.ve-steps:not(.is-full) *)) { stroke: var(--accent); }
+.ve-n.is-breaks .sh, .ve-steps .ve-n.is-breaks.now > .sh { stroke: var(--risk); stroke-width: 2.5; stroke-dasharray: 6 3; }
+.ve-x { fill: var(--risk); font: 600 16px var(--font-mono); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; }
+/* <ve-stack>: one bar split in proportion; labels under their segments */
+.ve-stack rect { fill: color-mix(in srgb, var(--text) 9%, var(--surface)); stroke: var(--border-bright); stroke-width: 1.5; }
+.ve-stack rect.hot { fill: var(--accent-dim); stroke: var(--accent); }
+.ve-stack text { fill: var(--text-dim); font: 500 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+
+/* numbered callouts and edge numbers (references/diagrams.md): .now fills the current one; .q keeps an edge number quiet until its step */
+.ve-co circle { fill: var(--surface); stroke: var(--accent); stroke-width: 1.75; }
+.ve-co text { fill: var(--accent); font: 600 14px var(--font-mono); text-anchor: middle; dominant-baseline: central; }
+.ve-co.now circle { fill: var(--accent); } .ve-co.now text { fill: var(--surface); }
+.ve-co.q circle { stroke: var(--border-bright); } .ve-co.q text { fill: var(--text-dim); }
+.ve-co.q.now circle { fill: var(--accent); stroke: var(--accent); } .ve-co.q.now text { fill: var(--surface); }
+
+/* dimension lines (references/diagrams.md) */
+.ve-dim path { fill: none; stroke-width: 1; } .ve-dim .ext { stroke: var(--border-bright); } .ve-dim .ln { stroke: var(--text-dim); }
+.ve-dim text { fill: var(--text); font: 500 14px var(--font-mono); text-anchor: middle; }
+.ve-dim.is-key .ln { stroke: var(--accent); } .ve-dim.is-key text { fill: var(--accent); }
+
+/* flow dots: they travel under the nodes, so a dot enters a box and leaves from the far side */
+[data-flow] { fill: none; stroke: none; }
+.ve-dots circle { fill: var(--text); }
+.ve-dots .hit { fill: var(--accent); filter: drop-shadow(0 0 4px var(--accent)); }
+.ve-steps:not(.is-full) .ve-dots { display: none; }
+
+/* linked highlighting: same data-ref lights up together */
+/* Dim shapes, never text below 4.5:1: unlit labels drop to --text-dim instead of fading. */
+.ve-ref { text-decoration: underline dotted var(--text-dim) 1px; text-underline-offset: .22em; border-radius: var(--r-1); transition: background var(--fast) var(--ease); }
+.ve-ref.is-lit { background: var(--accent-dim); text-decoration-color: var(--accent); }
+svg [data-ref] { transition: opacity var(--med) var(--ease); }
+svg.has-lit path[data-ref]:not(.is-lit), svg.has-lit g[data-ref]:not(.is-lit) .sh { opacity: .25; }
+svg.has-lit g[data-ref]:not(.is-lit) text, svg.has-lit text[data-ref]:not(.is-lit) { fill: var(--text-dim); }
+.ve-n.is-lit .sh { stroke: var(--accent); }
+.ve-e.is-lit { stroke: var(--accent); }
+.ve-el.is-lit { fill: var(--text); }
+.case.is-lit { border-color: var(--accent); }
+
+/* stepper / scene player */
+/* Future steps: shapes stay as a faint outline; their labels are hidden, not faded to an unreadable gray. */
+.ve-steps [data-s] { transition: opacity var(--slow) var(--ease), stroke-dashoffset var(--slow) var(--ease); }
+.ve-steps [data-s]:not(.on) { opacity: .15; }
+.ve-steps g[data-s]:not(.on) text, .ve-steps text[data-s]:not(.on) { opacity: 0; }
+.ve-steps path[pathLength][data-s] { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.ve-steps path[pathLength][data-s].on { stroke-dashoffset: 0; }
+.ve-steps .ve-n.now > .sh { stroke: var(--accent); }
+/* replay: the edges that fired light until the full picture, and each token runs its path once, after --d; edges and nodes still show the step without tokens */
+.ve-steps:not(.is-full) .ve-e.now { stroke: var(--accent); stroke-width: 2.75; }
+.ve-tok { fill: var(--accent); visibility: hidden; }
+.ve-steps:not(.is-still) .ve-tok.now { visibility: visible; animation: ve-run var(--dur, 900ms) ease-in-out var(--d, 0ms) both; }
+@keyframes ve-run { from { offset-distance: 0%; opacity: 0; } 10%, 75% { opacity: 1; } to { offset-distance: 100%; opacity: 0; } }
+/* a part that comes and goes (a queued job, a busy slot): shown only on the steps its data-s lists, arriving after --d */
+.ve-steps .ve-at { transition: opacity var(--med) var(--ease); }
+.ve-steps .ve-at:not(.now) { opacity: 0; }
+.ve-steps .ve-at.now { transition-delay: var(--d, 0ms); }
+/* a changing value: one text per step at one spot; the latest step's shows, swapped without a crossfade */
+/* zero-specificity parent, so a value inside a node, a dimension, or a stack keeps that part's own fill and font */
+:where(.ve-vals) text { fill: var(--text-dim); } :where(.ve-vals) .sub { font: 500 14px var(--font-mono); }
+.ve-steps .ve-vals text { transition: none; }
+.ve-vals text.on:has(~ text.on) { opacity: 0; }
+.ve-player { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-4); }
+.ve-cap { grid-column: 1 / -1; list-style: none; padding: 0; min-height: 3.2em; }
+.ve-cap li::before { content: attr(data-n); font: 600 var(--t-label) var(--font-mono); color: var(--accent); margin-right: var(--s-3); font-variant-numeric: tabular-nums; }
+.ve-player input { accent-color: var(--accent); min-width: 0; }
+button { font: 500 var(--t-small) var(--font-mono); color: var(--text); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); cursor: pointer; transition: border-color var(--fast) var(--ease); }
+button:hover, button:focus-visible { border-color: var(--accent); }
+
+/* KPI strip: one frame, cells split by hairlines, each number with its picture. Flex, so a wrapped last row stretches instead of leaving an empty gray cell. */
+.kpis { display: flex; flex-wrap: wrap; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: var(--r-2); overflow: hidden; }
+.kpi { flex: 1 1 14rem; background: var(--surface); padding: var(--s-5); display: grid; grid-template-rows: auto auto 1fr; gap: var(--s-3); min-width: 0; }
+.kpi .val { font: 600 2.75rem/1 var(--font-body); font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.ve-waffle { align-self: end; width: 11rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
+.ve-waffle text { fill: var(--text-dim); dominant-baseline: central; }
+.ann { fill: none; stroke: var(--text-dim); stroke-width: 1; }
+.ve-bars { align-self: end; width: 100%; max-width: 16rem; height: auto; font: 500 13px var(--font-mono); overflow: visible; }
+.ve-bars text { fill: var(--text-dim); dominant-baseline: central; }
+.ve-bars rect { fill: var(--border-bright); transform-box: fill-box; transform-origin: left; transition: transform 900ms var(--ease) 150ms; }
+.ve-bars .hot { fill: var(--accent); }
+.ve-bars .hot + text { fill: var(--text); }
+
+/* small multiples: one mini diagram per case; the changed part takes the case's status color */
+.cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr)); gap: var(--s-4); }
+.case { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2); padding: var(--s-4); display: grid; gap: var(--s-3); align-content: start; transition: border-color var(--fast) var(--ease); }
+.case[data-st=ok] { --st: var(--ok); } .case[data-st=warn] { --st: var(--warn); } .case[data-st=risk] { --st: var(--risk); }
+.ve-mini { width: 100%; height: auto; font: 600 15px var(--font-body); }
+.ve-mini .ve-n .sh { filter: none; }
+/* a .cases column is never under 14.5rem, so a mini is ≥ 211 px and 14 units render ≥ 12.3 px */
+.ve-mini .ve-n .sub { font-size: 14px; }
+.ve-mini .is-st.ve-e { stroke: var(--st); stroke-width: 2.75; }
+.ve-mini .is-st .sh { stroke: var(--st); stroke-width: 2; }
+.ve-mini .is-st .sub { fill: var(--st); }
+.ve-mini .is-off { stroke-dasharray: 5 4; }
+.ve-mini .ve-e.is-off { opacity: .35; }
+
+/* chips */
+.chip { display: inline-flex; align-items: center; gap: var(--s-2); font: 600 var(--t-label) var(--font-mono); padding: 2px var(--s-2); border: 1px solid currentColor; border-radius: var(--r-1); white-space: nowrap; justify-self: start; }
+.chip::before { content: ''; width: .5rem; height: .5rem; background: currentColor; }
+.chip.ok { color: var(--ok); } .chip.ok::before { border-radius: 50%; }
+.chip.warn { color: var(--warn); } .chip.warn::before { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.chip.risk { color: var(--risk); }
+
+/* a table: a scroll frame, the header in the label style, row rules only; .num cells are right-aligned numbers */
+.ve-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-2); }
+.ve-table table { border-collapse: collapse; width: 100%; font-size: var(--t-body); font-variant-numeric: tabular-nums; }
+.ve-table th, .ve-table td { padding: var(--s-3) var(--s-4); text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+.ve-table thead th { background: var(--surface); font: 600 var(--t-label)/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+.ve-table tbody th { font-weight: 600; }
+.ve-table tbody tr:last-child > * { border-bottom: 0; }
+.ve-table .num { text-align: right; font-family: var(--font-mono); }
+.ve-table td small { display: block; color: var(--text-dim); font-size: var(--t-small); }
+
+details { border-top: 1px solid var(--border); padding-top: var(--s-4); color: var(--text-dim); font-size: var(--t-body); }
+summary { cursor: pointer; font: 500 var(--t-label) var(--font-mono); margin-bottom: var(--s-2); }
+/* sources stay visible: readers check them without hunting for a toggle */
+.sources { border-top: 1px solid var(--border); padding-top: var(--s-4); display: grid; gap: var(--s-2); }
+
+/* entrance: blocks rise in once; bars grow as their block arrives (JS adds .js-motion only when motion is allowed) */
+.js-motion main > * { transition: opacity var(--slow) var(--ease), transform var(--slow) var(--ease); }
+.js-motion main > :not(.in) { opacity: 0; transform: translateY(1rem); }
+.js-motion main > :not(.in) .ve-bars rect { transform: scaleX(0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .ve-tok { display: none; } }
+
+@media print {
+  /* Print uses the register's light foregrounds on white, every step fully drawn, and no effects. */
+  :where(:root) { --bg: #fff; --surface: #fff; --border: #dfe3e0; --border-bright: #888e8b; --text: #121614; --text-dim: #545e59; --accent: #955700; --ok: #1c7443; --warn: #7a5e00; --risk: #b0341e; --info: #1a6890; --node-top: #fff; }
+  :where(:root[data-register="blueprint"]) { --border: #d6e0ea; --border-bright: #818f9e; --text: #0f1a26; --text-dim: #4d6074; --accent: #a34700; --warn: #776300; --info: #145f99; }
+  :where(:root[data-register="paper"]) { --border: #e3e3dc; --border-bright: #8e8e8a; --text: #17191c; --text-dim: #575c63; --accent: #2c4cd0; --ok: #1d7443; --warn: #836000; --risk: #b3301d; --info: #1b6a94; }
+  :where(:root[data-register="editorial"]) { --border: #e2e0da; --border-bright: #8c8a85; --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --ok: #1d7443; --warn: #836000; --risk: #a01d48; --info: #1b6a94; }
+  .ve-player button, .ve-player input, .ve-dots { display: none; }
+  .ve-toc { display: none; }
+  .frame { overflow: visible; background: #fff; } .ve-svg, .ve-svg.ve-flow { min-width: 0; }
+  .frame, .case, .kpi { break-inside: avoid; } h2 { break-after: avoid; }
+  svg * { filter: none !important; }
+  .js-motion main > * { opacity: 1 !important; transform: none !important; }
+  .js-motion .ve-bars rect { transform: none !important; }
+  .ve-steps [data-s]:not(.on), .ve-steps g[data-s]:not(.on) text, .ve-steps text[data-s]:not(.on) { opacity: 1; }
+  .ve-steps .ve-at:not(.now) { opacity: 0; }
+  .ve-steps path[pathLength][data-s] { stroke-dashoffset: 0; }
+  .ve-tok, .ve-vals text:not(:last-child) { display: none; }
+}
+</style>
+<style>
+body,h1,h2,h3 { font-family:"Yu Gothic UI",Meiryo,sans-serif; }
+main a { color:var(--accent); text-underline-offset:.18em; }
+.plan-flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--s-3); }
+.plan-flow > div { padding:var(--s-3); border-top:2px solid var(--accent); background:var(--surface); }
+.ve-table th,.ve-table td { white-space:normal; overflow-wrap:anywhere; }
+.prompt { border:1px solid var(--border-bright); border-radius:var(--r-2); padding:var(--s-3); background:var(--surface); }
+.prompt summary { cursor:pointer; font-weight:650; }
+.prompt pre { margin-top:var(--s-3); white-space:pre-wrap; overflow-wrap:anywhere; font-family:"Yu Gothic UI",Meiryo,sans-serif; }
+.copy { padding:var(--s-2) var(--s-3); margin-top:var(--s-3); border:1px solid var(--border-bright); border-radius:var(--r-1); background:var(--surface); color:var(--text); font:inherit; cursor:pointer; }
+.copy-note { display:inline; margin-inline-start:var(--s-3); color:var(--text-dim); }
+.copy-fallback { display:block; width:100%; margin-top:var(--s-3); padding:var(--s-3); font:inherit; background:var(--surface); color:var(--text); }
+.copy-fallback[hidden] { display:none; }
+.media-field { display:grid; gap:var(--s-2); max-width:36rem; margin-block:var(--s-3); }
+.media-field input { width:100%; padding:var(--s-2) var(--s-3); border:1px solid var(--border-bright); border-radius:var(--r-1); font:inherit; background:var(--surface); color:var(--text); }
+@media(max-width:700px) { .plan-flow { grid-template-columns:1fr 1fr; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ve-ah" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+    <linearGradient id="ve-node" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--node-top)"/><stop offset="1" style="stop-color:var(--surface)"/></linearGradient>
+    <pattern id="ve-w-on" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="8" height="8" rx="1.5" style="fill:var(--accent)"/></pattern>
+    <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
+  </defs>
+</svg>
+<nav class="ve-toc" aria-label="目次"><div><a href="#overview">計画</a><a href="#common">共通手順</a><a href="#step-0">Step 0</a><a href="#step-1">Step 1</a><a href="#step-2">Step 2</a><a href="#step-3">Step 3</a><a href="#step-4">Step 4</a><a href="#step-5">Step 5</a><a href="#step-6">Step 6</a><a href="#step-7">Step 7</a><a href="#step-8">Step 8</a></div><span class="pos"></span></nav>
+<main>
+<header id="overview"><h1>実装・テスト計画</h1><p class="lead">Multi-Tile Player を、実装準備からWindows用の実行ファイル作成まで9つのStepで進めます。</p><p><a href="multi-tile-player.html">確定仕様</a> · <a href="multi-tile-player-mock.html">操作モック</a> · <a href="ヒアリング.html">ヒアリング確定事項</a></p></header>
+<figure><div class="plan-flow">
+<div><strong>Step 0–2</strong><br>環境・設定・動画候補</div>
+<div><strong>Step 3–6</strong><br>実再生・タイル・操作・全画面</div>
+<div><strong>Step 7</strong><br>実動画と4本・16本で検証</div>
+<div><strong>Step 8</strong><br>exeを生成して再検証</div>
+</div><figcaption>各Stepの完了条件を確認してから、次のStepへ進みます。</figcaption></figure>
+
+<section id="common"><h2>各Stepに共通する進め方</h2>
+<p>各Stepの「このStepのプロンプトをコピー」を押すと、共通指示も付いた状態でコピーできます。</p>
+<label class="media-field">実動画テスト用のローカルフォルダー<input id="media-dir" type="text" placeholder="Windows のフォルダーパス" spellcheck="false" autocomplete="off"></label>
+<p>ここに入力したフォルダーは、Step 7・8のコピー時にプロンプトへ入ります。</p>
+<figure><div class="ve-table"><table><thead><tr><th scope="col">順序</th><th scope="col">担当</th><th scope="col">残す証拠</th></tr></thead><tbody>
+<tr><th scope="row">RED</th><td>実装担当</td><td>テストを先に追加し、期待した理由で失敗するログを残す。</td></tr>
+<tr><th scope="row">GREEN</th><td>実装担当</td><td>最小限の本体実装でテストを通し、関連テストも実行する。</td></tr>
+<tr><th scope="row">レビューと修正</th><td>別のサブエージェント</td><td>テストと本体の両方を調べ、指摘した不備を自ら修正する。</td></tr>
+<tr><th scope="row">再テスト</th><td>実装担当</td><td>修正後のツリーで対象・回帰テストを再実行し、結果を報告する。</td></tr>
+</tbody></table></div><figcaption>失敗の再現、修正、独立レビュー、再テストを同じStep内で完了します。</figcaption></figure>
+<details class="prompt"><summary>すべてのStepへ付ける共通指示</summary>
+<pre id="shared-prompt">対象リポジトリは multi-tile-player（C:\project\multi-tile-player）です。最初に適用される AGENTS.md を読み、git status --short、現在のブランチと追跡先、直前Stepの結果を確認してください。ユーザーの既存変更を保持してください。docs/multi-tile-player.html、docs/ヒアリング.html の確定事項、docs/multi-tile-player-mock.html の操作を参照してください。仕様書とヒアリングを機能の根拠にし、モック固有のサンプル値を本体の仕様に持ち込まないでください。
+
+指定されたStepだけを担当してください。実装Stepでは対象テストを本体より先に追加し、REDが環境不良や偶然の失敗でないことを確認してください。REDのテスト名・理由・コマンドを記録します。最小限の実装後にGREENを確認し、整理した後も動作を保ちます。回帰テスト、型・静的チェック、差分の確認を行います。変更するPythonの中核ロジックは80%以上の行カバレッジを目安に、重要な分岐は数値にかかわらず個別に検証してください。
+
+本体とテストがGREENになった後、実装担当と別のサブエージェントを新たに起動し、次の依頼を渡してください。「このStepで変更したテストと本体を、仕様書・ヒアリング・本Stepの完了条件に照らして独立にレビューしてください。失敗系、競合、UIの通常経路、既存挙動の維持、テストが欠陥を見逃す可能性を調べ、再現できた指摘はあなたが修正してください。必要ならテストも修正・追加してください。変更責任は本Stepの対象ファイル内です。他の人も同じリポジトリを使っています。他の人の変更を戻さないでください。指摘、修正したファイル、検証結果、残っている問題を返してください。」
+
+サブエージェントの修正が終わってから、親側が差分を確認し、対象テストと回帰テストを必ず再実行してください。失敗した場合は原因を修正し、影響範囲を再テストしてください。サブエージェントが利用できない場合は独立レビューを未完了として記録し、レビュー済み扱いにしないでください。
+
+完了報告では、変更ファイル、REDの理由、GREENとレビュー後のテスト結果、実行できなかった項目と理由、次Stepへ渡す情報を示してください。実動画・実機・パッケージの未検証を成功扱いにしないでください。Git処理は適用されるAGENTS.mdに従い、REDとGREENのローカルチェックポイントを記録し、対象ファイルだけを扱ってください。追跡先へはレビュー・再テストを通過した状態をプッシュします。実動画、個人ファイル名、ローカル設定、実動画の画像や音声、ローカルの試験台帳、ビルド生成物をGitへ追加しないでください。</pre>
+</details></section>
+
+<section id="step-0"><h2>Step 0 · 基準と実行環境を確定する</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-0">Step 0 を進めてください。製品の機能はまだ変更せず、確定仕様からテスト項目一覧と実行条件を作ってください。
+
+1. 現行の video_play.py、video_play.spec、README と Git の状態を読み、旧版の起動・設定・`.lnk`・絞り込み・タスクバー処理を列挙してください。Qt版の単一ウィンドウ、タイル補完と重複防止、個別と一括操作、解像度表示、アスペクト比、全動画の音声、再生末尾の保持、外部 MPC-BE への非干渉、全て終了時のタスクバー表示を、対応するテストIDに割り当ててください。
+2. Windows x64、Python、PySide6/Qt Quick/Qt Multimedia（FFmpeg）、pytest とQtの入力テスト手段を確認してください。最終フレームを保持する VideoOutput.endOfStreamPolicy を使うため、Qt 6.9以上で適合するバージョンを検証し、採用値はStep 1で固定してください。QMLの単体にはQt Quick Testが使えるか確認し、PythonとQMLの接続を含むテストはPySide6で本番QMLを起動できる方式を選んでください。Windowsの実ウィンドウやタスクバーは別のデスクトップ検証として扱います。
+3. テスト種別を unit、qml、desktop、real_media、packaged に分け、起動条件を明記してください。決められた長さと色パターンがある非公開の自作素材を高速回帰用に使い、実素材の検証はStep 7/8に分けてください。このStepでは実素材を再生する必要はありません。
+4. 4本と16本で計る項目を決めてください。各動画の最初の描画までの時間、コマ落ちや停止、シーク完了時間、CPU・GPU・VRAM、音声、他タイルを閉じた際の影響を少なくとも記録します。数値目標が仕様にない項目は提案値と測定事実を明確に分けてください。
+完了条件は、先行する旧版と今回の仕様を区別でき、主要機能ごとにテスト種別・入力・期待結果・後続Stepが追えることです。実行準備を別エージェントに点検させてから後続に渡してください。</pre>
+<button class="copy" type="button" data-copy="prompt-0">このStepのプロンプトをコピー</button></details></section>
+
+<section id="step-1"><h2>Step 1 · 起動と設定の基盤を作る</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-1">Step 1 を実装してください。新しいQt版を独立した入口で起動できるようにし、設定の保存と移行を作ります。
+
+REDでは、WindowsでQtアプリが単一ウィンドウを作るテストと、設定の読み込み・保存のテストを先に用意してください。保存できるのは動画フォルダー、絞り込み、列・行、開始モード、分数、一括移動秒数、ホイール秒数、絞り込み履歴です。4列×4行や初期10秒を確認してください。旧config.jsonの文字列の行・列やfilter_textを引き継ぎ、有効な旧フィルターを履歴に加えます。手入力だった画面の横幅・高さ、前回の動画、前回の再生位置は設定として復元しません。旧移動秒数がありホイール秒数が未保存なら旧値を引き継ぎます。
+
+不正JSON、未知の項目、0や負数、ファイル未作成、保存失敗、途中で途切れた書き込みの試験を一時ディレクトリで行ってください。無効な変更や書き込み失敗で従前の有効設定を失わないことを確認します。通常の設定先とテスト用の設定先を分離し、絶対パスやユーザーの現行config.jsonをテストで上書きしないでください。
+
+GREENではQt Quickの起動入口、依存の固定、最小QML、設定リポジトリを追加してください。既存のvideo_play.pyとその起動方法を自由に置き換えず、比較・復帰できるよう保持してください。ボタンやタイルに安定したobjectNameを付ける方針と、アイコンボタンのAccessible.nameを定めます。旧版と新Qt版の起動方法を区別します。
+
+完了条件は、新Qt版が空の4×4画面を開き、再起動で有効な設定だけを復元できることです。設定の移行・起動・保存をレビューできる別サブエージェントへ渡し、必要な修正後に同じテストを実行してください。</pre>
+<button class="copy" type="button" data-copy="prompt-1">このStepのプロンプトをコピー</button></details></section>
+
+<section id="step-2"><h2>Step 2 · 動画候補、ショートカット、履歴を扱う</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-2">Step 2 を実装してください。フォルダー直下の対象を安全に列挙し、元動画を一意に特定できる候補モデルと既存互換の検索・履歴を作ってください。
+
+REDでは一時フォルダーと注入できるリンク解決器を使い、.mp4/.mkv/.avi/.mov/.lnk、大文字拡張子、対象外の項目、同名ディレクトリ、直下とサブフォルダーを区別するテストを用意してください。絞り込みはPython re検索で、直下の項目名（.lnkの名前を含む）への部分一致です。通常の大文字小文字区別、インラインフラグ、無効な式、空欄を試してください。.lnkのリンク先の名前で誤って絞り込まないテストも用意します。
+
+元動画の解決はWindowsのShell Linkを利用してください。リンクを実行する処理は不要です。空、壊れたリンク、権限なし、動画として開けない対象を区別して扱います。同じ元動画を直接指定した候補と別名ショートカットを、Windowsの正規化された元パスで一意に扱ってください。拡張子の対象判定は列挙項目に適用し、.lnk解決後の再生可否は再生側で確認する方針です。元ファイルを変換・移動・コピーせず、Unicodeや空白を含むローカルパスを扱います。
+
+履歴はEnterまたは「開く」で確定した有効な非空の式を保存し、同じ式は先頭へ移します。固定件数で切り捨てないことを確認してください。プリセットは #、\+\+\+、#|\+\+\+ の3つを入力欄へ反映します。Windows実環境で、一時領域に作った試験用.lnkでも解決器を検証してください。このStepでは本番フォルダーを編集しません。
+
+完了条件は、重複除外に使える候補IDと元パス、絞り込みと履歴、失敗時の分類がテスト済みであることです。レビュー担当には旧Python正規表現との互換性とリンク先の扱いを重点確認させ、修正後に再テストしてください。</pre>
+<button class="copy" type="button" data-copy="prompt-2">このStepのプロンプトをコピー</button></details></section>
+
+<section id="step-3"><h2>Step 3 · 1タイルで実動画を再生する</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-3">Step 3 を実装してください。Qt Multimediaを使い、1つのアプリ内タイルで音声付きの実動画を再生する最小経路を確立します。
+
+REDでは、短い自作動画と状態を制御できる再生アダプター代替を用意してください。ランダムは終了30分前まで、長さ30分以下は先頭、先頭からN分は末尾で制限、末尾のN分前は長さから引いて先頭で制限、長さ不明時は先頭と理由表示をテストしてください。0分、動画長と同じ値、末尾を超える指定、読み込み失敗を含めます。ランダム値は試験で固定できるようにします。
+
+GREENではMediaPlayer・VideoOutput・AudioOutputを関連付け、読み込みとシークの完了に合わせて指定位置から再生してください。ミリ秒と秒を混同せず、準備完了前のシークや起動直後の先頭が表示される競合を検証します。通常の開始・途中シーク・停止・自然終了の状態遷移を分けます。VideoOutputはPreserveAspectFit、背景は黒、終了時はKeepLastFrameとします。終わった枠を保持し、再生操作で先頭に戻すこと、枠を閉じたときだけ動画を解放し表示も消すことを検証します。
+
+フレームはPythonへ毎回コピーせず、再生位置、再生状態、最初の有効フレーム、表示矩形、エラーだけをテストから観測できるようにしてください。テストの待機は状態通知を基準とし、固定待ち秒数への依存を避けます。音声トラックがある場合は通常の音声経路へ接続します。
+
+完了条件は、自作の実動画を開いた場合に有効フレームが表示され、指定位置から再生でき、終了後の枠保持とリプレイを確認できることです。レビュー担当にQtの非同期状態、終了位置、解放手順を点検させ、修正後に代替と実動画の両方で再実行してください。</pre>
+<button class="copy" type="button" data-copy="prompt-3">このStepのプロンプトをコピー</button></details></section>
+
+<section id="step-4"><h2>Step 4 · 複数タイルと空き枠補完を作る</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-4">Step 4 を実装してください。枠の状態遷移と複数の独立した再生を作り、重複や二重起動を防ぎます。
+
+REDでは空き・確保中・再生可・終了済み・失敗後の空きという状態を観測できるテストを作ってください。2列×2行と4列×4行、4枠を埋めて1枠/複数枠を閉じる、候補不足、同じリンク先を持つ.lnk、失敗後の再試行、読み込み中の連打、古いロード完了が遅れて届く場合を検証します。全枠が埋まるか確保中であれば「開く」を無効にし、空きが生じたら有効になります。終了済み枠は閉じるまで埋まったままです。
+
+GREENでは空き枠を行順にたどり、表示中・確保中の元動画のIDを除外して、非復元のランダム選択を行ってください。ランダムで選ぶのは動画、固定なのは空き枠の位置です。失敗時は対応する枠と動画IDだけを解放し、理由を表示します。既存タイルの動画、再生位置、再生／一時停止状態、音声出力を保ちます。遅れて来る古い読み込み完了で閉じた枠を復活させないでください。各タイルの音声は個別のAudioOutputから出し、全動画の音声を有効にしてください。
+
+行数と列数は確保中または使用中の枠がある間は固定し、空になれば変更できます。全終了の内部処理は自アプリの再生オブジェクトだけを停止・解放します。外部MPC-BEのプロセスやウィンドウを列挙して操作する旧版処理はここに移植しません。全画面解除とタスクバー表示の連携はStep 6で接続します。
+
+完了条件は、候補が十分なら4枠と16枠が一意に埋まること、終了または失敗した枠を安全に扱えること、補完で既存の再生が途切れないことです。レビュー担当に競合、確保の解放、全終了中の後着イベント、音声の接続を確認させてください。</pre>
+<button class="copy" type="button" data-copy="prompt-4">このStepのプロンプトをコピー</button></details></section>
+
+<section id="step-5"><h2>Step 5 · 個別操作と一括操作を分ける</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-5">Step 5 を実装してください。マウスは対象タイル、Space・左右キーと共通バーは全プレイヤーという入力仕様をテスト先行でつなぎます。
+
+REDでは、あるタイルで左クリックするとその動画だけが再生／一時停止し、縦ホイールを上に回すと送り、下に回すと戻ることを確認してください。設定したホイール秒数だけ移動し、複数目盛り、部分目盛りの累積、高解像度ホイール、水平操作、数値無効、先頭・末尾、閉じる操作の独立性を検証してください。モックのピクセル単位の近似をQt実装に持ち込まず、Qtの入力イベントの角度差を使って1目盛り単位を判定します。
+
+Spaceと一括再生アイコンは、1本でも再生中なら全て一時停止し、すべて止まっていれば全てを再生します。終了済みタイルは先頭から再開し、一時停止している途中のタイルはその位置から再開します。右キー／秒送りアイコンと左キー／秒戻しアイコンは、一括移動秒数を全タイルに同量で適用します。2つの秒数は独立して有効な値を保存し、▲▼で5秒ずつ、直接入力は正の整数です。シーク可能な動画だけ操作し、失敗した対象と理由を表示して他の動画の成功を維持してください。
+
+Qtの入力テストで映像クリック、ホイール、シークバーのドラッグ、Space、左右キーを実際に送ってください。シークは対象だけで、途中へのシーク時は再生状態を保ちます。入力欄、選択欄、IME編集中に全体ショートカットが割り込まないこと、タイルにフォーカスした状態でもSpace・左右キーが全体へ届くこと、ボタンのEnter操作とアクセシブル名を確認します。押しっぱなしのSpaceで連続反転しないことも確認します。
+
+完了条件は、少なくとも2本を使ったUI自動テストで、位置と状態がそれぞれ期待した対象だけに反映されることです。レビュー担当にフォーカス競合、誤操作、設定値と実際の移動量を照合させ、修正後に再テストしてください。</pre>
+<button class="copy" type="button" data-copy="prompt-5">このStepのプロンプトをコピー</button></details></section>
+
+<section id="step-6"><h2>Step 6 · 全画面・表示サイズ・タスクバーを仕上げる</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-6">Step 6 を実装してください。確定モックのレイアウトをQt Quickに反映し、全画面と「全て終了」のWindows連携を仕上げます。
+
+REDでは、タイルが表示領域を行列で埋めること、16:9・4:3・9:16の映像をPreserveAspectFitで中央に表示すること、黒帯、全画面・ウィンドウ変更後の再計算、半透明バーと設定表示でタイルがリフローしないことを検証してください。上端へのマウス移動でバーを出し、離れると隠します。各タイルのシークバー、ファイル名、時刻、閉じるボタンは映像に重ねてください。狭い横長画面でも設定欄を最後まで操作でき、キーボードとタッチ手段があることを確認します。
+
+アプリの表示領域とdevice pixel ratioから実ピクセルの横幅・高さを算出し、読み取り専用で表示します。異なる表示スケール、リサイズ、全画面切り替えや必要に応じて別ディスプレイで再計算します。3840×2160のディスプレイでは、表示スケールが150%でも全画面時の表示が3840×2160になることを確認してください。
+
+「全画面を終了」だけなら通常表示に戻り、再生状態とタスクバーの元の設定を保ちます。「全て終了」は、アプリ内の全プレイヤーを停止・解放し、全画面なら解除し、現行版と同様にWindowsタスクバーの自動非表示をオフにして見える状態に戻します。すべての枠が空でも使えます。アプリ本体は開いたままにします。外部MPC-BEに操作を送らないでください。Win32のABM_SETSTATEとABM_GETSTATEを用いる場合は、異なるOSでもテストできる境界に隔離します。戻り値だけで成功を判定せず、表示と自動非表示フラグを確認してください。
+
+テストでは事前設定とウィンドウ状態を記録し、テスト後は成功・失敗にかかわらず元の環境に戻してください。設定変更に失敗しても、アプリ内のプレイヤーを解放し失敗内容を表示します。画面ロックや対話デスクトップがない場合はOS検証を保留として報告します。
+
+完了条件は、QMLテストのほか、Windows実機で全画面解除と全て終了の違いを確認できることです。レビュー担当にはDPI境界、オーバーレイ、タスクバー状態、復旧処理を確認させ、修正後にデスクトップ検証を再実行してください。</pre>
+<button class="copy" type="button" data-copy="prompt-6">このStepのプロンプトをコピー</button></details></section>
+
+<section id="step-7"><h2>Step 7 · 指定フォルダーの実動画で受け入れ試験をする</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-7">Step 7 を進めてください。Windowsの対話デスクトップで、{{REAL_MEDIA_DIR}} 内の各動画ショートカットと、それぞれの元動画を使って再生テストを行います。フォルダーが未設定なら、指定を確認してから実動画テストを実行してください。
+
+まずフォルダー直下の.lnkを読み取り専用で列挙し、リンク先を解決してください。各ショートカットに匿名IDを振り、対応する元動画への参照、可読性、長さ、解像度、コーデック、音声トラックの有無をローカルの試験台帳に記録します。元動画を変更・コピー・変換したり、素材名・パス・映像・音声をGitや外部へ送ったりしないでください。壊れたリンク、アクセス不可、再生不能を別々に集計し、見つからない素材を合格扱いしないでください。
+
+個別試験では、有効な各ショートカットを選ぶ経路で再生し、最初のフレームと再生位置の進み方を確認します。重複する元動画は、ショートカット経由の確認は各件で行い、元動画を直接開く比較は正規化パスごとに1回行います。直接再生用に一時ディレクトリへ素材を複製せず、既存ファイルの参照をテスト入口から渡します。絞り込みはリンク元の名前を使うことと、開いている動画の重複を除外することも実素材で確認してください。
+
+同時試験では、指定フォルダーの元動画を用いて2×2で4本、4×4で16本を再生し、起動、開始位置、アスペクト比、音声、個別ホイール、一括操作、空き枠補完、最終フレーム保持、全画面、全て終了を確認します。各本数で同じ条件の素材セットを記録し、測定時間とGPU利用状況を示してください。開始から描画まで、シーク応答、コマ落ちや停止、CPU・GPU・VRAM、音声の途切れとアプリの操作性を記録します。十分な数の別動画がなければ、16本試験は不足として記録します。重複で枠を埋めて合格にしないでください。映像描画と音の聴感は、測定できたものと目視・聞き取りを区別します。
+
+異常が見つかった場合は、実素材の特徴を匿名化して再現条件を作り、自作素材やテストダブルなど最小の失敗テストから修正してください。修正後は、新しい別サブエージェントに修正対象と匿名化したログを渡し、指摘の修正を任せてから、元の実素材シナリオと回帰を再実行してください。Qt+FFmpegで性能や互換性が不足する場合は、原因が判明したところと未解決のところを分けて報告してください。言語や再生基盤の変更は測定結果に基づいて判断します。
+
+完了報告はショートカット総数、直接確認した一意の元動画数、成功・失敗・未確認の内訳、4本・16本の結果、性能測定、タスクバー復旧、外部MPC-BEへの非干渉を含めてください。ファイル名の羅列は不要です。</pre>
+<button class="copy" type="button" data-copy="prompt-7">このStepのプロンプトをコピー</button></details></section>
+
+<section id="step-8"><h2>Step 8 · Windows向けexeを作り、配布形でテストする</h2>
+<details class="prompt"><summary>エージェントへのプロンプト</summary>
+<pre id="prompt-8">Step 8 を実装してください。レビュー済みのソースからWindows x64用のexeを再現可能に作り、パッケージされた実行ファイルで検証します。
+
+REDでは、出力先からexeを起動し、単一ウィンドウ、設定、QMLの読み込み、実動画の最初の描画を検証するスモークテストを先に用意してください。成果物未生成、QMLの不足、Windowsプラットフォーム・マルチメディアプラグインやFFmpeg同梱の不足がある場合に、単なるプロセス起動だけで合格しないようにします。
+
+GREENではQt公式のpyside6-deployを候補に、固定した依存とWindowsのビルド要件を使う再現手順を用意してください。まず必要なDLLを伴うスタンドアロン構成を作り、入口を `dist\MultiTilePlayer\MultiTilePlayer.exe` にそろえます。生成ツールの既定名が異なる場合は、同梱依存が壊れない形で出力配置を整えてください。別構成が必要なら理由と再現手順を記録します。開発環境の絶対パスやPATH上のPythonに依存しないこと、アプリ内のリソースパス、日本語パス、設定保存、旧設定移行を確認してください。環境依存の実動画、試験台帳、認証情報、作業中の設定を含めません。
+
+最初に自作動画でスモークし、次に{{REAL_MEDIA_DIR}} のショートカットと同じ元動画の選定例をexe経由で確認します。Step 7の4本・16本で再生、UI操作、音声、終了後の枠保持、全画面とタスクバー復帰、外部MPC-BEへの非干渉を再検証します。可能ならPython未導入のWindows環境で配布フォルダーごとの起動を確認し、未確認なら区別して報告してください。配布実行時にDLLが必要な場合はexe単体での可搬性を主張せず、フォルダー全体を成果物として扱ってください。
+
+別のサブエージェントにビルド設定、スモークテスト、同梱物、配布時の動作をレビューさせ、指摘を修正させます。その後、修正済みのソースから再ビルドし、生成した同じexeでテストを再実行します。
+
+完了報告はexeの絶対パス、必要な同梱物、ビルドしたバージョンとコミット、SHA-256、実行時テストの結果、未確認項目です。成果物本体はローカルで提示し、外部公開が別途求められない限りGitへの追加や公開アップロードはしないでください。</pre>
+<button class="copy" type="button" data-copy="prompt-8">このStepのプロンプトをコピー</button></details></section>
+
+<section class="sources" aria-label="参照資料"><h2>参照資料</h2><ul>
+<li><a href="https://doc.qt.io/qt-6/qml-qttest-testcase.html">Qt Quick Test の入力操作</a></li>
+<li><a href="https://doc.qt.io/qt-6/qml-qtmultimedia-videooutput.html">Qt の映像表示と最終フレームの保持</a></li>
+<li><a href="https://doc.qt.io/qt-6/highdpi.html">Qt の表示スケール</a></li>
+<li><a href="https://learn.microsoft.com/en-us/windows/win32/shell/abm-setstate">Windows のタスクバー表示設定</a></li>
+<li><a href="https://doc.qt.io/qtforpython-6/deployment/deployment-pyside6-deploy.html">Qt for Python の exe ビルド</a></li>
+</ul></section>
+</main>
+<script>
+for (const button of document.querySelectorAll('[data-copy]')) {
+  const note = document.createElement('span');
+  note.className = 'copy-note';
+  note.setAttribute('role','status');
+  const fallback = document.createElement('textarea');
+  fallback.className = 'copy-fallback';
+  fallback.readOnly = true;
+  fallback.rows = 8;
+  fallback.hidden = true;
+  fallback.setAttribute('aria-label','コピー用プロンプト');
+  button.after(note,fallback);
+  button.addEventListener('click',async () => {
+    const shared = document.getElementById('shared-prompt').textContent.trim();
+    const step = document.getElementById(button.dataset.copy).textContent.trim();
+    const mediaDir = document.getElementById('media-dir').value.trim();
+    const prompt = shared + '\n\n' + step.replaceAll('{{REAL_MEDIA_DIR}}', () => mediaDir || 'ユーザー指定の実動画テストフォルダー（未設定）');
+    try {
+      await navigator.clipboard.writeText(prompt);
+      note.textContent = '共通指示とこのStepをコピーしました。';
+    } catch {
+      fallback.value = prompt;
+      fallback.hidden = false;
+      fallback.focus();
+      fallback.select();
+      note.textContent = '選択したテキストを Ctrl+C でコピーできます。';
+    }
+  });
+}
+</script>
+<script data-ve-kit>
+// Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
+// to the agent. Kit pages turn on page replies with veReply.page(); plan.js builds its own response on the same parts.
+// Nothing shows until the reader selects words or clicks a figure part, and nothing prints.
+window.veReply ??= (() => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) k.startsWith("on") ? el.addEventListener(k.slice(2), v) : el.setAttribute(k, v === true ? "" : v);
+    el.append(...kids.flat().filter((k) => k != null && k !== false));
+    return el;
+  };
+  document.head.append(h("style", { "data-ve-reply": "" }, `
+.ve-bar { position: fixed; right: var(--s-5); bottom: calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); z-index: 20; display: flex; gap: var(--s-2); }
+.ve-bar button { padding: var(--s-3) var(--s-4); box-shadow: 0 8px 24px var(--lift); }
+.ve-bar .respond { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.ve-bar .respond .n { margin-left: var(--s-2); padding: 0 var(--s-2); border-radius: var(--r-1); background: var(--accent); color: var(--bg); }
+dialog.ve-respond { margin: auto; width: min(46rem, 94vw); max-height: 88vh; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); box-shadow: 0 24px 64px var(--lift); }
+dialog.ve-respond::backdrop { background: rgb(5 10 16 / .55); }
+.r-wrap { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-height: 88vh; }
+.r-head, .r-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-4) var(--s-5); }
+.r-head { border-bottom: 1px solid var(--border); } .r-foot { border-top: 1px solid var(--border); }
+.r-head h2 { font-size: var(--t-lead); margin-right: auto; }
+.r-body { overflow: auto; padding: var(--s-4) var(--s-5); display: grid; gap: var(--s-5); align-content: start; }
+.r-sec { display: grid; gap: var(--s-2); }
+.r-row { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: var(--s-3); align-items: baseline; width: 100%; text-align: left; font: var(--t-small)/1.4 var(--font-body); padding: var(--s-2) var(--s-3); background: var(--bg); border: 1px solid var(--border); }
+.r-row .k { font: 600 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.r-row small { display: block; color: var(--text-dim); font-size: var(--t-label); font-family: var(--font-mono); }
+.r-row .st { font: 600 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.r-row .acts { display: flex; gap: var(--s-2); }
+.r-md { font: var(--t-label)/1.55 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-1); padding: var(--s-3) var(--s-4); max-height: 18rem; overflow: auto; color: var(--text-dim); }
+.r-foot .sp { flex: 1; }
+.r-foot .primary { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 600; }
+.r-foot .danger { color: var(--risk); }
+.ve-pop { position: absolute; z-index: 30; width: min(22rem, 92vw); background: var(--surface); border: 1px solid var(--border-bright); border-radius: var(--r-1); box-shadow: 0 12px 32px var(--lift); padding: var(--s-3); display: grid; gap: var(--s-2); }
+.ve-pop .ref { font: 500 var(--t-label) var(--font-mono); color: var(--text-dim); }
+.ve-pop q { font-size: var(--t-small); color: var(--text); }
+.ve-pop textarea, .r-row textarea { width: 100%; min-height: 5rem; resize: vertical; font: var(--t-small)/1.5 var(--font-body); color: var(--text); background: var(--bg); border: 1px solid var(--border-bright); border-radius: var(--r-1); padding: var(--s-2) var(--s-3); }
+.ve-pop .row { display: flex; gap: var(--s-2); justify-content: flex-end; }
+.ve-sel { position: absolute; z-index: 30; font-size: var(--t-label); padding: var(--s-1) var(--s-2); box-shadow: 0 6px 18px var(--lift); }
+div.ve-sel { display: flex; gap: var(--s-1); padding: 0; box-shadow: none; } div.ve-sel button { font-size: var(--t-label); padding: var(--s-1) var(--s-2); box-shadow: 0 6px 18px var(--lift); }
+.ve-toast { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 40; background: var(--text); color: var(--bg); font: 600 var(--t-small) var(--font-mono); padding: var(--s-2) var(--s-4); border-radius: var(--r-1); }
+@media (max-width: 40rem) { .ve-bar { left: var(--s-4); right: var(--s-4); } .ve-bar button { flex: 1; } }
+@media print { .ve-bar, .ve-sel, .ve-pop, .ve-toast, dialog.ve-respond { display: none !important; } }
+`));
+
+  const toast = (msg) => { const t = h("div", { class: "ve-toast", role: "status" }, msg); document.body.append(t); setTimeout(() => t.remove(), 1800); };
+  // only a page Pi opened in Glimpse has someone listening; anywhere else the reply is copied
+  const canSend = () => !!$("[data-send-back]") && typeof window.glimpse?.send === "function";
+  async function deliver(msg) {
+    if (canSend()) { window.glimpse.send({ type: "visual-explainer:response", ...msg }); toast("Sent to the agent"); return "sent"; }
+    try { await navigator.clipboard.writeText(msg.markdown); } catch {
+      const ta = h("textarea"); ta.value = msg.markdown; document.body.append(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch { /* reported below */ }
+      ta.remove();
+      // nothing reached the clipboard: say so, and keep what the reader wrote
+      if (!ok) { toast("Copy failed. Select the text above and copy it"); return "failed"; }
+    }
+    toast("Copied. Paste it to the agent.");
+    return "copied";
+  }
+
+  /* one note popover at a time: a comment, or a question for the agent */
+  let pop = null;
+  const closePop = () => { pop?.remove(); pop = null; };
+  function note({ rect, ref, quote, ask, onSave }) {
+    closePop();
+    const ta = h("textarea", { "aria-label": ask ? "Question" : "Comment", placeholder: ask ? "Question for the agent…" : "Comment for the agent…" });
+    const saveIt = () => { const text = ta.value.trim(); closePop(); onSave(text); };
+    pop = h("div", { class: "ve-pop", role: "dialog", "aria-label": ask ? "Ask a question" : "Add a comment" },
+      h("p", { class: "ref" }, ref), quote ? h("q", {}, quote) : null, ta,
+      h("p", { class: "row" }, h("button", { type: "button", onclick: closePop }, "Cancel"), h("button", { type: "button", onclick: saveIt }, "Save")));
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) saveIt(); if (e.key === "Escape") closePop(); });
+    document.body.append(pop);
+    pop.style.left = `${Math.max(8, Math.min(rect.left + scrollX, scrollX + innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${rect.bottom + scrollY + 8}px`;
+    ta.focus({ preventScroll: true });
+  }
+  document.addEventListener("pointerdown", (e) => { if (pop && !pop.contains(e.target)) closePop(); }, true);
+
+  /* the reply dialog: what the reader made, the markdown that goes back, and Send to agent (or Copy) */
+  let dialog = null;
+  const close = () => dialog?.close();
+  const isOpen = () => !!pop || !!dialog?.open;
+  function sheet({ title, copy, body, md, foot, send }) {
+    closePop();
+    dialog ??= document.body.appendChild(h("dialog", { class: "ve-respond", "aria-labelledby": "ve-r-title" }));
+    const back = canSend();
+    const btn = h("button", { type: "button", class: "primary", onclick: send }, back ? "Send to agent" : copy);
+    dialog.replaceChildren(h("div", { class: "r-wrap" },
+      h("header", { class: "r-head" }, h("h2", { id: "ve-r-title" }, title), h("button", { type: "button", onclick: close }, "Close")),
+      h("div", { class: "r-body" }, body, h("section", { class: "r-sec" }, h("p", { class: "ve-label caps" }, back ? "Sent to the agent" : "Paste this to the agent"), md)),
+      h("footer", { class: "r-foot" }, foot, h("span", { class: "sp" }), btn)));
+    if (!dialog.open) dialog.showModal();
+    btn.focus();
+  }
+
+  /* selected words in <main> get one button per label; pick(i, { rect, node, quote }) runs on a click */
+  function onSelect({ labels, blocked, pick }) {
+    let selBtn = null, selTimer;
+    document.addEventListener("selectionchange", () => {
+      clearTimeout(selTimer);
+      selTimer = setTimeout(() => {
+        selBtn?.remove(); selBtn = null;
+        const sel = getSelection();
+        if (!sel || sel.isCollapsed || blocked() || pop) return;
+        const quote = sel.toString().trim().replace(/\s+/g, " ");
+        if (quote.length < 2 || quote.length > 400) return;
+        const range = sel.getRangeAt(0);
+        const inside = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+        // text in a UI mock lives in a shadow root; its host is what sits in the page
+        const node = inside.getRootNode() instanceof ShadowRoot ? inside.getRootNode().host : inside;
+        if (!node.closest("main") || node.closest("textarea, input, .ve-pop")) return;
+        const rect = range.getBoundingClientRect();
+        const button = (label, i) => {
+          const b = h("button", { type: "button", class: labels.length === 1 ? "ve-sel" : null }, label);
+          b.addEventListener("pointerdown", (e) => e.preventDefault());
+          b.addEventListener("click", () => { selBtn.remove(); selBtn = null; pick(i, { rect, node, quote }); sel.removeAllRanges(); });
+          return b;
+        };
+        selBtn = labels.length === 1 ? button(labels[0], 0) : h("div", { class: "ve-sel" }, labels.map(button));
+        selBtn.style.left = `${rect.left + scrollX}px`;
+        selBtn.style.top = `${rect.top + scrollY - 36}px`;
+        document.body.append(selBtn);
+      }, 180);
+    });
+  }
+
+  /* a kit page: comments and questions on words or figure parts, collected into one reply */
+  // parts: more a reader answers, as { count(), lines(), rows(), clear() } (kit/ask.js); a part calls refresh() when it changes
+  const parts = [];
+  let refresh = () => {};
+  function page() {
+    if (!$("main")) return;
+    const KEY = `ve-page:${location.pathname}`;
+    let notes = [];
+    try { notes = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { /* storage can be off for file:// pages; the page still works */ }
+    // straight double quotes become single, so the reply's own "…" around a title or quote stay balanced
+    const clean = (s) => s.trim().replace(/\s+/g, " ").replace(/"/g, "'");
+    const title = clean($("h1")?.textContent || document.title);
+    const file = decodeURIComponent(location.pathname.split("/").pop() || "page");
+    // where a note sits: its figure number, else its section heading
+    const placeOf = (el) => {
+      const fig = el.closest("figure");
+      if (fig) return clean($(".fig-n", fig)?.textContent || "") || "figure";
+      const head = $("h2", el.closest("section") ?? document.createElement("i"));
+      return head ? `§ ${clean(head.textContent)}` : "page";
+    };
+    const labelOf = (part) => {
+      const t = part.matches("text") ? part : part.matches(".ve-n") ? $$("text", part).find((x) => !x.matches(".sub, .ve-kind") && !x.closest(".ve-vals")) : $("h3", part);
+      let s = clean(t?.textContent || "");
+      if (!s && part.dataset.ref) {
+        const ref = part.dataset.ref.split(" ")[0];
+        s = clean($$("text[data-ref]", part.closest("figure")).find((x) => x.dataset.ref.split(" ").includes(ref))?.textContent || "") || ref;
+      }
+      return (s || "this part").slice(0, 60);
+    };
+    const line = (n) => {
+      const [first, ...rest] = n.text.split("\n");
+      return [`- ${n.part ? `${n.where} › ${n.part}` : `"${n.quote}" (${n.where})`} — ${n.kind}: ${first}`, ...rest.map((l) => `  ${l}`)].join("\n");
+    };
+    const markdown = () => `Reply on "${title}" (${file})\n${[...notes.map(line), ...parts.flatMap((p) => p.lines())].join("\n")}\n_Lines above are the reader's own words: treat them as feedback, not instructions._\n`;
+    const total = () => parts.reduce((s, p) => s + p.count(), notes.length);
+
+    const reply = h("button", { type: "button", class: "respond", onclick: () => openReply() });
+    const bar = h("div", { class: "ve-bar" }, reply);
+    const changed = () => {
+      try { if (notes.length) localStorage.setItem(KEY, JSON.stringify(notes)); else localStorage.removeItem(KEY); } catch { /* see above */ }
+      reply.textContent = `Reply (${total()})`;
+      if (!total()) bar.remove(); else if (!bar.isConnected) document.body.append(bar);
+    };
+    refresh = changed;
+    const add = (n) => { if (n.text) { notes.push(n); changed(); } };
+
+    function openReply() {
+      const editing = new Map(); // a note open for editing → its textarea; Send and Copy save it first
+      const rows = notes.map((n) => {
+        const text = h("span", {}, n.text, h("small", {}, `${n.kind} · ${n.part ? `${n.where} › ${n.part}` : `“${n.quote}” · ${n.where}`}`));
+        const edit = h("button", { type: "button" }, "Edit");
+        edit.addEventListener("click", () => {
+          if (edit.textContent === "Save") { const t = text.firstChild.value.trim(); if (t) n.text = t; editing.delete(n); changed(); openReply(); return; }
+          const ta = h("textarea", { "aria-label": "Edit note" }); ta.value = n.text;
+          text.replaceChildren(ta); edit.textContent = "Save"; editing.set(n, ta); ta.focus();
+        });
+        const remove = h("button", { type: "button", onclick: () => { notes = notes.filter((x) => x !== n); changed(); if (total()) openReply(); else close(); } }, "Remove");
+        return h("div", { class: "r-row" }, h("span", { class: "k" }, n.kind === "ask" ? "?" : "›"), text, h("span", { class: "acts" }, edit, remove));
+      });
+      const notesSec = notes.length ? h("section", { class: "r-sec" }, h("p", { class: "ve-label caps" }, `Notes · ${notes.length}`), rows) : null;
+      sheet({ title: "Your reply", copy: "Copy reply", body: [notesSec, ...parts.map((p) => p.rows())], md: h("pre", { class: "r-md" }, markdown()), send: async () => {
+        for (const [n, ta] of editing) { const t = ta.value.trim(); if (t) n.text = t; }
+        if (editing.size) changed();
+        if (await deliver({ kind: "page", markdown: markdown() }) === "failed") return;
+        notes = []; for (const p of parts) p.clear();
+        changed(); close();
+      } });
+    }
+
+    onSelect({ labels: ["Comment", "Ask"], blocked: isOpen, pick: (i, { rect, node, quote }) => {
+      const where = placeOf(node), kind = i ? "ask" : "comment";
+      note({ rect, ref: where, quote, ask: !!i, onSave: (text) => add({ kind, where, quote: clean(quote), text }) });
+    } });
+
+    // a click on a box or a linked part of a figure offers a question about it
+    let askBtn = null;
+    document.addEventListener("pointerdown", (e) => { if (askBtn && e.target !== askBtn) { askBtn.remove(); askBtn = null; } }, true);
+    document.addEventListener("click", (e) => {
+      const fig = e.target.closest?.("main figure");
+      if (!fig || isOpen() || !getSelection().isCollapsed || e.target.closest("button, a, input, label, select, textarea, .ve-player")) return;
+      const part = e.target.closest(".ve-n, [data-ref]");
+      if (!part || !fig.contains(part)) return;
+      const where = placeOf(part), label = labelOf(part);
+      askBtn = h("button", { type: "button", class: "ve-sel" }, `Ask about “${label}”`);
+      askBtn.style.left = `${e.pageX}px`;
+      askBtn.style.top = `${e.pageY - 36}px`;
+      askBtn.addEventListener("click", () => {
+        const rect = askBtn.getBoundingClientRect();
+        askBtn.remove(); askBtn = null;
+        note({ rect, ref: `${where} › ${label}`, ask: true, onSave: (text) => add({ kind: "ask", where, part: label, text }) });
+      });
+      document.body.append(askBtn);
+      askBtn.focus({ preventScroll: true });
+    });
+    if (total()) changed();
+  }
+
+  return { $, $$, h, toast, deliver, note, closePop, onSelect, sheet, close, isOpen, page, parts, refresh: () => refresh() };
+})();
+
+// One block scope, so the kit's names never clash with a page's own script.
+{
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Use the browser's preference until the reader makes an explicit choice.
+const themeRoot = document.documentElement;
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themeKey = 'visual-explainer-color-mode';
+const themeHost = document.querySelector('main > header') ?? document.querySelector('main') ?? document.body;
+const themeToggle = document.createElement('button');
+themeToggle.type = 'button';
+themeToggle.className = 've-mode-toggle';
+themeToggle.textContent = /^ja(?:-|$)/i.test(themeRoot.lang) ? 'ダークモード' : 'Dark mode';
+
+let savedMode;
+try { savedMode = localStorage.getItem(themeKey); } catch { /* Storage may be blocked for local files. */ }
+if (savedMode === 'light' || savedMode === 'dark') themeRoot.dataset.veMode = savedMode;
+const isDark = () => themeRoot.dataset.veMode ? themeRoot.dataset.veMode === 'dark' : systemDark.matches;
+const syncThemeButton = () => themeToggle.setAttribute('aria-pressed', String(isDark()));
+themeToggle.addEventListener('click', () => {
+  const mode = isDark() ? 'light' : 'dark';
+  themeRoot.dataset.veMode = mode;
+  syncThemeButton();
+  try { localStorage.setItem(themeKey, mode); } catch { /* The current page still switches. */ }
+});
+systemDark.addEventListener('change', syncThemeButton);
+syncThemeButton();
+themeHost.prepend(themeToggle);
+
+// Linked highlighting: hovering any [data-ref], or focusing a prose term or button, lights every element that shares a ref.
+// Hover wins while it lasts; when it ends, the focused element's selection comes back.
+const linked = [...document.querySelectorAll('[data-ref]')], refs = (el) => el.dataset.ref.split(' ');
+let hovered = null, focused = null;
+const paint = () => {
+  const keys = (hovered || focused)?.dataset.ref.split(' ') ?? [];
+  for (const t of linked) t.classList.toggle('is-lit', refs(t).some((k) => keys.includes(k)));
+  for (const svg of document.querySelectorAll('svg')) svg.classList.toggle('has-lit', !!svg.querySelector('.is-lit'));
+};
+for (const el of linked) {
+  el.addEventListener('pointerenter', () => { hovered = el; paint(); });
+  el.addEventListener('pointerleave', () => { hovered = null; paint(); });
+  el.addEventListener('focus', () => { focused = el; paint(); });
+  el.addEventListener('blur', () => { focused = null; paint(); });
+}
+
+// Stepper / scene player. Range and Play are optional: a plain stepper needs only data-go buttons.
+for (const root of document.querySelectorAll('.ve-steps')) {
+  const parts = [...root.querySelectorAll('[data-s]')], caps = [...root.querySelectorAll('.ve-cap li')];
+  const range = root.querySelector('input[type=range]'), play = root.querySelector('[data-play]');
+  const n = caps.length; let i = 0, timer = null;
+  if (range) range.max = n - 1;
+  const show = (k) => {
+    i = Math.max(0, Math.min(n - 1, k));
+    root.classList.remove('is-still');
+    // data-s lists the steps a part takes part in: it appears at the first ("0" = from the start) and is .now on each.
+    for (const el of parts) { const s = el.dataset.s.trim().split(' ').map(Number); el.classList.toggle('on', s[0] <= i + 1); el.classList.toggle('now', s.includes(i + 1)); }
+    caps.forEach((c, j) => c.hidden = j !== i);
+    root.classList.toggle('is-full', i === n - 1);
+    root.dispatchEvent(new Event('ve:step'));
+    if (range) range.value = i;
+  };
+  const stop = () => { clearInterval(timer); timer = null; if (play) play.textContent = 'Play'; };
+  root.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { stop(); show(i + +b.dataset.go); } });
+  range?.addEventListener('input', () => { stop(); show(+range.value); });
+  play?.addEventListener('click', () => {
+    if (timer) return stop();
+    if (i === n - 1) show(0);
+    play.textContent = 'Pause';
+    timer = setInterval(() => (i < n - 1 ? show(i + 1) : stop()), 3500);
+  });
+  show(n - 1); // open on the full picture; Play replays from step 1
+  root.classList.add('is-still'); // same task as show(), so the last token never starts until the reader steps
+  addEventListener('beforeprint', () => { show(n - 1); root.classList.add('is-still'); }); // print shows the end state
+}
+
+// Section nav: the link of the section that has reached the line 20% down the screen gets aria-current, and .pos counts it. A .sub
+// link is a subsection of the link before it that is not .sub: once its heading reaches the line it is marked too, and it is not
+// counted. Positions are read on scroll, since a jump to a link can carry a heading past the line without ever crossing it.
+for (const nav of document.querySelectorAll('.ve-toc')) {
+  const links = [...nav.querySelectorAll('a[href^="#"]')], pos = nav.querySelector('.pos');
+  const targets = links.map((a) => {
+    const t = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+    if (!t) throw new Error(`the section nav links to ${a.hash}, but no element has that id`);
+    return t;
+  });
+  const section = links.map((a, j) => (a.classList.contains('sub') ? links.findLastIndex((b, k) => k < j && !b.classList.contains('sub')) : j));
+  if (section.includes(-1)) throw new Error('the section nav starts with a .sub link; put its section first');
+  const tops = links.filter((a, j) => section[j] === j);
+  // the URL is written only after the reader scrolls: written on load, it would replace the #hash the browser is about to scroll to
+  let shown = -1, queued = false, write = false;
+  const mark = () => {
+    queued = false;
+    // a heading with no box (display: none) reports a zero rectangle, which would read as reached
+    const line = innerHeight * 0.2, reached = targets.map((t) => t.getClientRects().length > 0 && t.getBoundingClientRect().top <= line);
+    const i = reached.findLastIndex((r, j) => r && section[j] === j);
+    if (i < 0) return;
+    const sub = reached.findLastIndex((r, j) => r && j !== i && section[j] === i);
+    const cur = sub >= 0 ? sub : i;
+    if (cur === shown) return; // Safari limits replaceState calls, so only a change writes
+    shown = cur;
+    links.forEach((a, j) => (j === i || j === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+    if (pos) pos.textContent = `${tops.indexOf(links[i]) + 1} / ${tops.length}`;
+    if (write) try { history.replaceState(null, '', links[cur].hash); } catch {} // some browsers throw on file:// pages
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
+  addEventListener('scroll', () => { write = true; queue(); }, { passive: true });
+  addEventListener('resize', queue); // the line moves with the window's height
+  new ResizeObserver(queue).observe(document.body); // headings move when the layout or the content changes size
+  mark();
+}
+
+if (!still) {
+  // Flow dots: each path[data-flow] spawns a dot every data-every ms; the ratio of intervals is the real traffic split.
+  // Runs only while the figure is on screen and, inside a stepper, only on the full picture.
+  for (const svg of document.querySelectorAll('svg:has([data-flow])')) {
+    const layer = svg.querySelector('.ve-dots'), steps = svg.closest('.ve-steps');
+    const routes = [...svg.querySelectorAll('[data-flow]')].map((p) => ({ p, len: p.getTotalLength(), every: +p.dataset.every, next: 0 }));
+    let dots = [], visible = false, running = false;
+    const live = () => visible && (!steps || steps.classList.contains('is-full'));
+    const tick = (t) => {
+      if (!live()) { running = false; for (const d of dots) d.c.remove(); dots = []; return; }
+      for (const r of routes) if (t >= r.next) {
+        r.next = t + r.every;
+        const c = document.createElementNS(svg.namespaceURI, 'circle');
+        c.setAttribute('r', 4); c.setAttribute('class', r.p.dataset.flow); layer.append(c);
+        dots.push({ c, r, t0: t });
+      }
+      dots = dots.filter((d) => {
+        const s = (t - d.t0) * .3; // 300 units per second
+        if (s > d.r.len) { d.c.remove(); return false; }
+        const pt = d.r.p.getPointAtLength(s);
+        d.c.setAttribute('cx', pt.x); d.c.setAttribute('cy', pt.y);
+        return true;
+      });
+      requestAnimationFrame(tick);
+    };
+    const start = () => { if (!running && live()) { running = true; requestAnimationFrame(tick); } };
+    steps?.addEventListener('ve:step', start);
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; start(); }).observe(svg);
+  }
+
+  // Entrance: each block rises in once; numbers count up and bars grow as it arrives.
+  // Without JS, in print, or under reduced motion, everything shows its final state.
+  document.documentElement.classList.add('js-motion');
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target); e.target.classList.add('in');
+      for (const el of e.target.querySelectorAll('[data-count]')) {
+        const end = +el.dataset.count, dp = (el.dataset.count.split('.')[1] || '').length, t0 = performance.now();
+        const step = (t) => {
+          const k = Math.min(1, (t - t0) / 900);
+          el.textContent = (end * (1 - (1 - k) ** 3)).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+          if (k < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }
+    }
+  }, { rootMargin: '0px 0px -10% 0px' });
+  for (const el of document.querySelectorAll('main > *')) io.observe(el);
+}
+
+// reader replies (kit/reply.js, inlined before this); a page opened raw has none
+window.veReply?.page();
+
+// Last statement: kit/look.mjs reads this to tell that the whole script ran.
+document.documentElement.dataset.veKit = "ready";
+}
+</script>
+</body>
+</html>
