@@ -169,6 +169,9 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 .settings section h3 { font-size: .86rem; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .hint { margin-top: 5px; color: var(--quiet); font-size: .74rem; }
+.filter-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.filter-presets .secondary { padding: 3px 8px; min-height: 28px; font-size: .78rem; }
+.filter-error { margin-top: 4px; color: #ffaeaa; font-size: .78rem; }
 @media (hover: hover) {
   .tile :is(.tile-info, .dismiss) { opacity: 0; pointer-events: none; }
   .tile:is(:hover, :focus-within) :is(.tile-info, .dismiss) { opacity: 1; pointer-events: auto; }
@@ -204,7 +207,15 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   <div class="settings-head"><h2>再生設定</h2><button class="secondary" id="settings-close" type="button">閉じる</button></div>
   <section><h3>動画の選択</h3>
     <label class="field">サンプルフォルダー<select id="library"><option value="all">すべてのサンプル</option><option value="nature">自然素材（3本）</option></select></label>
-    <label class="field">ファイル名の絞り込み<input id="filter" type="text" placeholder="例：^forest" aria-describedby="filter-hint"></label><p class="hint" id="filter-hint">正規表現を使えます。</p>
+    <label class="field">ファイル名の絞り込み<input id="filter" type="text" placeholder="例：^forest" aria-describedby="filter-hint filter-error" spellcheck="false"></label>
+    <p class="hint" id="filter-hint">正規表現を使えます。Enter または「開く」で履歴に残します。</p>
+    <p class="filter-error" id="filter-error" role="alert" hidden></p>
+    <div class="filter-presets" role="group" aria-label="正規表現プリセット">
+      <button class="secondary" type="button" data-filter="#">#</button>
+      <button class="secondary" type="button" data-filter="\+\+\+">+++</button>
+      <button class="secondary" type="button" data-filter="#|\+\+\+"># または +++</button>
+    </div>
+    <label class="field">入力履歴<select id="filter-history"><option value="">履歴から選択</option></select></label>
   </section>
   <section><h3>画面の配置</h3>
     <div class="pair"><label class="field">横幅 px<input id="width" type="number" min="1" step="1" value="1920"></label><label class="field">高さ px<input id="height" type="number" min="1" step="1" value="1080"></label></div>
@@ -227,12 +238,110 @@ const sample = [
   { file:'city_lights.mp4', title:'夜の街', length:4320, nature:false, scene:'#282b61', glow:'#5359a1' },
   { file:'ocean_tide.mkv', title:'青い潮', length:3900, nature:true, scene:'#14355b', glow:'#236985' },
   { file:'dune_walk.mov', title:'砂丘', length:4800, nature:true, scene:'#603d25', glow:'#996c43' },
-  { file:'street_lines.mp4', title:'交差点', length:2510, nature:false, scene:'#3e2851', glow:'#77549a' },
-  { file:'studio_take.avi', title:'スタジオ', length:2151, nature:false, scene:'#413d25', glow:'#797044' },
+  { file:'street_lines#.mp4', title:'交差点', length:2510, nature:false, scene:'#3e2851', glow:'#77549a' },
+  { file:'studio_take+++.avi', title:'スタジオ', length:2151, nature:false, scene:'#413d25', glow:'#797044' },
   { file:'railway.mov', title:'車窓', length:3050, nature:false, scene:'#2c3f63', glow:'#566f9d' },
-  { file:'architecture.mkv', title:'建築', length:3580, nature:false, scene:'#502d3a', glow:'#905163' },
+  { file:'architecture#+++.mkv', title:'建築', length:3580, nature:false, scene:'#502d3a', glow:'#905163' },
 ];
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
+const settingsKey = 'multi-tile-player.settings';
+const preferenceFields = [ui.library,ui.filter,ui.width,ui.height,ui.cols,ui.rows,ui.mode,ui.minutes,ui.seconds];
+function readPreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch { return {}; }
+}
+function validPreference(field) {
+  if (field === ui.filter) {
+    try { new RegExp(field.value); return true; } catch { return false; }
+  }
+  if (field instanceof HTMLSelectElement) return field.selectedIndex >= 0;
+  const number = field.valueAsNumber;
+  return Number.isInteger(number) && number >= Number(field.min) && (!field.max || number <= Number(field.max));
+}
+const preferences = readPreferences();
+function savePreference(field) {
+  if (!validPreference(field)) return;
+  preferences[field.id] = field.value;
+  try { localStorage.setItem(settingsKey, JSON.stringify({...preferences, ...readPreferences(), [field.id]:field.value})); }
+  catch { notify('このブラウザーでは設定を次回まで保存できません。',true); }
+}
+function restorePreferences() {
+  let restored = false;
+  for (const field of preferenceFields) {
+    const value = preferences[field.id];
+    if (typeof value !== 'string') continue;
+    const fallback = field.value;
+    field.value = value;
+    if (validPreference(field)) restored = true;
+    else field.value = fallback;
+  }
+  return restored;
+}
+const restoredPreferences = restorePreferences();
+const filterHistoryKey = 'multi-tile-player.filter-history';
+function readFilterHistory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(filterHistoryKey) ?? '[]');
+    return Array.isArray(saved) ? saved.filter(item => typeof item === 'string' && item.length) : [];
+  } catch { return []; }
+}
+let filterHistory = [...new Set(readFilterHistory())];
+function renderFilterHistory() {
+  const select = ui['filter-history'];
+  const options = document.createDocumentFragment();
+  options.append(new Option(filterHistory.length ? '履歴から選択' : '入力履歴はまだありません', ''));
+  for (const expression of filterHistory) options.append(new Option(expression, expression));
+  select.replaceChildren(options);
+  select.disabled = !filterHistory.length;
+}
+function showFilterError(message) {
+  const error = ui['filter-error'];
+  error.textContent = message;
+  error.hidden = !message;
+  if (message) ui.filter.setAttribute('aria-invalid','true');
+  else ui.filter.removeAttribute('aria-invalid');
+}
+function setFilter(expression) {
+  ui.filter.value = expression;
+  showFilterError('');
+  ui['filter-history'].value = '';
+  savePreference(ui.filter);
+  ui.filter.focus();
+}
+for (const preset of document.querySelectorAll('[data-filter]')) {
+  preset.addEventListener('click',() => setFilter(preset.dataset.filter));
+}
+ui['filter-history'].addEventListener('change',event => {
+  if (event.currentTarget.value) setFilter(event.currentTarget.value);
+});
+ui.filter.addEventListener('input',() => showFilterError(''));
+ui.filter.addEventListener('change',() => savePreference(ui.filter));
+function compileFilter() {
+  const expression = ui.filter.value;
+  let pattern;
+  try { pattern = new RegExp(expression); }
+  catch {
+    showFilterError('正規表現の書き方を確認してください。');
+    ui.filter.focus();
+    return null;
+  }
+  showFilterError('');
+  savePreference(ui.filter);
+  if (expression) {
+    filterHistory = [...new Set([expression, ...readFilterHistory(), ...filterHistory])];
+    try { localStorage.setItem(filterHistoryKey, JSON.stringify(filterHistory)); }
+    catch { notify('履歴は、このページを開いている間だけ保持されます。',true); }
+    renderFilterHistory();
+  }
+  return pattern;
+}
+ui.filter.addEventListener('keydown',event => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  compileFilter();
+});
 function toggleSettings(open, restoreFocus = true) {
   ui.settings.hidden = !open;
   ui['settings-toggle'].setAttribute('aria-expanded', String(open));
@@ -268,7 +377,9 @@ document.addEventListener('fullscreenchange', () => {
   ui.fullscreen.textContent = document.fullscreenElement ? '全画面を終了' : '全画面';
 });
 const makePlayer = (clip, position) => ({ clip, position, playing:false });
-let slots = [makePlayer(sample[0],323),makePlayer(sample[1],727),makePlayer(sample[2],812),null];
+let slots = restoredPreferences
+  ? Array(ui.cols.valueAsNumber * ui.rows.valueAsNumber).fill(null)
+  : [makePlayer(sample[0],323),makePlayer(sample[1],727),makePlayer(sample[2],812),null];
 let busy = false;
 const occupied = () => slots.filter(Boolean);
 const layoutFields = [ui.width,ui.height,ui.cols,ui.rows];
@@ -364,9 +475,8 @@ function startingPosition(clip, mode, minutes) {
 }
 ui.launch.addEventListener('click', () => {
   if (ui.launch.disabled) return;
-  let pattern;
-  try { pattern = new RegExp(ui.filter.value); }
-  catch { notify('正規表現の書き方を確認してください。',true); ui.filter.focus(); return; }
+  const pattern = compileFilter();
+  if (!pattern) { toggleSettings(true, false); ui.filter.focus(); return; }
   const mode = ui.mode.value;
   const minutes = ui.minutes.valueAsNumber;
   const library = ui.library.value;
@@ -389,16 +499,21 @@ ui.launch.addEventListener('click', () => {
   },280);
 });
 for (const field of layoutFields) field.addEventListener('input',() => {
+  savePreference(field);
   if (occupied().length || !dimsValid()) { renderControls(); return; }
   slots = Array(ui.cols.valueAsNumber * ui.rows.valueAsNumber).fill(null);
   render();
 });
-for (const field of [ui.seconds,ui.minutes,ui.mode]) field.addEventListener('input',renderControls);
+for (const field of [ui.library,ui.seconds,ui.minutes,ui.mode]) field.addEventListener('input',() => {
+  savePreference(field);
+  renderControls();
+});
 function stepSeconds(direction) {
   const value = numberValid(ui.seconds) ? ui.seconds.valueAsNumber : 10;
   const next = value + direction * 5;
   if (next < 1) return;
   ui.seconds.value = next;
+  savePreference(ui.seconds);
   renderControls();
 }
 ui['seconds-up'].addEventListener('click',() => stepSeconds(1));
@@ -447,6 +562,7 @@ setInterval(() => {
   refreshTimes();
 },1000);
 render();
+renderFilterHistory();
 </script>
 </body>
 </html>

@@ -360,7 +360,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
     <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
   </defs>
 </svg>
-<nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#shortcuts">ショートカット</a><a href="#mouse">マウス操作</a><a href="#view-mode">全画面表示</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
+<nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#shortcuts">ショートカット</a><a href="#mouse">マウス操作</a><a href="#view-mode">全画面表示</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a class="sub" href="#filter-history">絞り込み履歴</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
 <main>
 <header id="overview"><h1>Multi-Tile Player 仕様書</h1><p class="lead">開始位置を指定して動画を並べ、複数の再生位置をまとめて動かせます。</p><p>変更後の仕様案です。<a href="multi-tile-player-mock.html">操作できるUIモックを開く</a></p></header>
 <figure><div class="states">
@@ -438,9 +438,20 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <tr><th scope="row">開始位置</th><td>ランダム、0分</td><td>ランダム以外のモードでは分数を入力します。</td></tr>
 <tr><th scope="row">移動秒数</th><td>10秒</td><td>送りと戻しで共有します。</td></tr>
 </tbody></table></div>
-<p>有効な入力をローカル設定に保存します。古い設定に新項目がなければ、初期値を補います。入力エラーは項目の近くに表示します。</p>
+<p>動画フォルダー、名前の絞り込み、横幅、高さ、列数、行数、開始モード、分数、移動秒数を端末内に保存し、次回起動時に復元します。設定を有効な値に変更すると保存します。絞り込みは入力を確定したときに保存します。</p>
+<p>無効な入力は前回の有効値を上書きしません。古い設定に新項目がなければ、初期値を補います。前回開いていた動画やその再生位置は復元しません。</p>
 <p>既存の「全て再生/一時停止」と「全て終了」は、別途起動した MPC-BE にも作用します。「全て終了」はタスクバーの自動非表示を解除します。新しい秒送り・秒戻しは、このアプリの管理対象に限ります。</p>
 <p>動作環境は Windows と MPC-BE x64 です。Python から動かす場合は Tkinter、psutil、pywin32 が必要です。動画の長さは FFmpeg の <code>ffprobe</code> で取得します。</p></section>
+
+<section id="filter-history"><h2>ファイル名の絞り込みを履歴やプリセットから入力する</h2>
+<p>入力欄で Enter を押すか、「開く」で使った有効な正規表現を端末内に保存します。履歴は新しい順に並べ、同じ式を使い直すと先頭に移します。アプリ側で件数の上限は設けません。現行の設定に有効な式が残っていれば、移行時に履歴に取り込みます。</p>
+<p>履歴やプリセットを選ぶと入力欄に式が入ります。内容は編集できます。「開く」を押すと、そのとき入力されている式を新しく開く動画の選択に使います。空欄や構文が無効な式は履歴に追加しません。</p>
+<figure><div class="ve-table"><table><thead><tr><th scope="col">プリセット</th><th scope="col">入力される正規表現</th><th scope="col">一致するファイル名</th></tr></thead><tbody>
+<tr><th scope="row">#</th><td><code>#</code></td><td>文字として <code>#</code> を含みます。</td></tr>
+<tr><th scope="row">+++</th><td><code>\+\+\+</code></td><td>連続する3つの <code>+</code> を含みます。</td></tr>
+<tr><th scope="row"># または +++</th><td><code>#|\+\+\+</code></td><td><code>#</code> か連続する3つの <code>+</code> を含みます。</td></tr>
+</tbody></table></div><figcaption>プリセットは引用符を付けずに入力します。</figcaption></figure>
+</section>
 
 <section id="acceptance"><h2>受け入れ時に確認する</h2>
 <ul><li>異なる長さの動画を3つ開き、先頭基準と末尾基準の開始位置が動画ごとに決まる。</li><li>再生中と一時停止中の動画が混在していても、全対象が同じ設定秒数だけ移動する。</li><li>4枠を埋めた後に2枠を閉じると、「開く」でその2枠だけが埋まる。</li><li>同じ動画へのショートカットが複数あっても、管理中のプレーヤー間で重複しない。</li><li>候補不足や起動失敗があっても、成功した枠が残り、空き枠を再試行できる。</li></ul>
