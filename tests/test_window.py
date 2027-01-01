@@ -9,7 +9,7 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def app():
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("QT_QPA_PLATFORM", "offscreen")
@@ -98,6 +98,59 @@ def test_grid_and_settings_editor_restore_on_restart(app, tmp_path):
         assert child(window, "tileRepeater").property("count") == 12
         assert child(window, "filterField").property("text") == "a"
         assert child(window, "showSeekBarsCheck").property("checked")
+    finally:
+        close(engine, window)
+
+
+@pytest.mark.qml
+def test_candidate_open_uses_editable_presets_and_history(app, tmp_path):
+    from multi_tile_player.settings import Settings, SettingsStore
+
+    media = tmp_path / "videos"
+    media.mkdir()
+    (media / "one+++.mp4").touch()
+    (media / "two#.mp4").touch()
+    path = tmp_path / "settings.json"
+    store = SettingsStore(path)
+    store.save(Settings(video_folder=str(media)))
+    engine, window = window_from(path)
+
+    def click(name):
+        item = child(window, name)
+        QTest.mouseClick(
+            window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+            item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint(),
+        )
+
+    try:
+        click("settingsButton")
+        field = child(window, "filterField")
+        for button, expression in (
+            ("hashPreset", "#"), ("plusPreset", r"\+\+\+"), ("eitherPreset", r"#|\+\+\+"),
+        ):
+            click(button)
+            assert field.property("text") == expression
+            assert not store.load().filter_history
+        field.forceActiveFocus()
+        QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(window, Qt.Key.Key_T)
+        QTest.keyClick(window, Qt.Key.Key_W)
+        QTest.keyClick(window, Qt.Key.Key_O)
+        click("openButton")
+        assert store.load().filter_history == ("two",)
+        assert "候補 1 件" in child(window, "candidateStatus").property("text")
+        click("hashPreset")
+        field.forceActiveFocus()
+        QTest.keyClick(window, Qt.Key.Key_Return)
+        assert store.load().filter_history == ("#", "two")
+        history = child(window, "filterHistory")
+        assert history.property("count") == 2
+        history.forceActiveFocus()
+        QTest.keyClick(window, Qt.Key.Key_Space)
+        QTest.keyClick(window, Qt.Key.Key_End)
+        QTest.keyClick(window, Qt.Key.Key_Return)
+        assert field.property("text") == "two"
+        assert store.load().filter_history == ("#", "two")
     finally:
         close(engine, window)
 
