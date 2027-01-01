@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QMetaObject, QObject, QPoint, QPointF, Qt, QUrl
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
@@ -32,6 +32,43 @@ def close(engine, window):
     window.close()
     engine.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+@pytest.mark.qml
+def test_video_folder_picker_saves_selection_and_ignores_cancel(app, tmp_path):
+    from multi_tile_player.settings import Settings, SettingsStore
+
+    old = tmp_path / "以前のフォルダー"
+    selected = tmp_path / "新しい # 動画フォルダー"
+    old.mkdir()
+    selected.mkdir()
+    store = SettingsStore(tmp_path / "settings.json")
+    store.save(Settings(video_folder=str(old)))
+    engine, window = window_from(store.path)
+
+    def click(name):
+        item = child(window, name)
+        center = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
+        QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center)
+
+    try:
+        QTest.mouseMove(window, QPoint(20, 2))
+        click("settingsButton")
+        dialog = child(window, "videoFolderDialog")
+        click("browseVideoFolder")
+        assert dialog.property("visible")
+        assert dialog.property("currentFolder").toLocalFile() == old.as_posix()
+        assert QMetaObject.invokeMethod(dialog, "reject")
+        assert store.load().video_folder == str(old)
+
+        click("browseVideoFolder")
+        assert dialog.property("visible")
+        assert dialog.setProperty("selectedFolder", QUrl.fromLocalFile(str(selected)))
+        assert QMetaObject.invokeMethod(dialog, "accept")
+        assert store.load().video_folder == str(selected)
+        assert child(window, "folderField").property("text") == str(selected)
+    finally:
+        close(engine, window)
 
 
 @pytest.mark.qml

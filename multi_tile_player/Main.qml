@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtMultimedia
 
@@ -28,6 +29,7 @@ ApplicationWindow {
     readonly property alias transportSeekSeconds: seekSeconds.draftText
     readonly property bool transportPickerOpen: filterHistory.popup.visible
                                                 || startMode.popup.visible || toolbarMode.popup.visible
+                                                || videoFolderDialog.visible
     readonly property color controlSurface: "#b5192028"
     readonly property color controlHover: "#e32d3a46"
     readonly property color controlLine: "#3d9cabc0"
@@ -51,6 +53,17 @@ ApplicationWindow {
     palette.highlight: "#c7ef92"
     palette.highlightedText: "#172310"
     onClosing: settings.close_all()
+
+    FolderDialog {
+        id: videoFolderDialog
+        objectName: "videoFolderDialog"
+        title: "動画フォルダーを選択"
+        parentWindow: root
+        onAccepted: {
+            if (root.settings.select_video_folder(selectedFolder))
+                folderSetting.resetDraft()
+        }
+    }
 
     Item {
         id: topEdge
@@ -608,10 +621,24 @@ ApplicationWindow {
                     text: "使用中 " + root.grid.occupied + " / " + (tileGrid.gridColumns * tileGrid.gridRows) + " 枠"
                     color: root.palette.midlight
                 }
-                SettingField {
-                    key: "video_folder"
-                    caption: "動画フォルダー"
-                    fieldName: "folderField"
+                RowLayout {
+                    Layout.fillWidth: true
+                    SettingField {
+                        id: folderSetting
+                        key: "video_folder"
+                        caption: "動画フォルダー"
+                        fieldName: "folderField"
+                    }
+                    KeyboardButton {
+                        objectName: "browseVideoFolder"
+                        text: "参照…"
+                        accessibleLabel: "動画フォルダーを選択"
+                        Layout.alignment: Qt.AlignBottom
+                        onClicked: {
+                            videoFolderDialog.currentFolder = root.settings.video_folder_location()
+                            videoFolderDialog.open()
+                        }
+                    }
                 }
                 Label {
                     objectName: "scanIssues"

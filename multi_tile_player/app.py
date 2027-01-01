@@ -78,6 +78,25 @@ class SettingsController(QObject):
     def candidateStatus(self) -> str:
         return self._candidate_status
 
+    @Slot(result=QUrl)
+    def video_folder_location(self) -> QUrl:
+        saved = self._settings.video_folder
+        if saved.strip():
+            folder = Path(saved)
+            try:
+                if folder.is_dir():
+                    return QUrl.fromLocalFile(str(folder.absolute()))
+            except OSError:
+                pass
+        return QUrl.fromLocalFile(str(Path.home()))
+
+    @Slot(QUrl, result=bool)
+    def select_video_folder(self, folder: QUrl) -> bool:
+        local_path = folder.toLocalFile()
+        if not local_path:
+            return False
+        return self.update("video_folder", str(Path(local_path)))
+
     @Slot(str, result=bool)
     def open_candidates(self, expression: str) -> bool:
         if not self.update("filter_text", expression):
