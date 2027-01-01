@@ -139,7 +139,8 @@ class TilePlayback(QObject):
         self._state = "loading"
         self._timeout.start(LOAD_TIMEOUT_MS)
         self.changed.emit()
-        player.setSource(QUrl.fromLocalFile(str(path.absolute())))
+        if player is self._player:
+            player.setSource(QUrl.fromLocalFile(str(path.absolute())))
         return True
 
     def _notify_player(self, player: QMediaPlayer, signal: SignalInstance) -> None:
@@ -186,8 +187,10 @@ class TilePlayback(QObject):
         self._frame_visible = False
         player.audioOutput().setMuted(True)
         self._timeout.start(LOAD_TIMEOUT_MS)
-        self.changed.emit()
         sink.videoFrameChanged.connect(self._on_frame)
+        self.changed.emit()
+        if self._cue is not cue:
+            return
         # Let the decoder produce the last frame instead of seeking beyond its timestamp.
         position = max(0, target_ms - END_PREROLL_MS) if next_state == "ended" else target_ms
         if from_state != "loading" or position:

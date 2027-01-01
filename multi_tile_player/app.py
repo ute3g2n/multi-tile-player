@@ -36,6 +36,7 @@ class SettingsController(QObject):
     changed = Signal()
     errorChanged = Signal()
     candidateStatusChanged = Signal()
+    openingChanged = Signal()
 
     def __init__(
         self, store: SettingsStore, parent: QObject | None = None,
@@ -47,6 +48,8 @@ class SettingsController(QObject):
         self._error = ""
         self.candidate_scan = CandidateScan()
         self._candidate_status = ""
+        self._opening = False
+        self._open_cancelled = False
         self.grid = TileGrid(self, player_factory=tile_factory)
         self.grid.dimensionsChanged.connect(self.changed.emit)
 
@@ -100,17 +103,38 @@ class SettingsController(QObject):
     def filter_valid(self, expression: str) -> bool:
         return valid_filter(expression)
 
+    @Property(bool, notify=openingChanged)
+    def opening(self) -> bool:
+        return self._opening
+
     @Slot(str, result=bool)
     def open_tiles(self, expression: str) -> bool:
         cols, rows = self._dimensions()
-        if not self.grid.can_fill(cols * rows) or not self.open_candidates(expression):
+        if self._opening or not self.grid.can_fill(cols * rows):
             return False
-        cols, rows = self._dimensions()
-        self.grid.fill(
-            self.candidate_scan.candidates, cols, rows,
-            self._settings.start_mode, self._settings.minutes,
-        )
-        return True
+        self._opening = True
+        self._open_cancelled = False
+        try:
+            self.openingChanged.emit()
+            if self._open_cancelled:
+                return False
+            scanned = self.open_candidates(expression)
+            if not scanned or self._open_cancelled:
+                return False
+            cols, rows = self._dimensions()
+            self.grid.fill(
+                self.candidate_scan.candidates, cols, rows,
+                self._settings.start_mode, self._settings.minutes,
+            )
+            return not self._open_cancelled
+        finally:
+            self._opening = False
+            self.openingChanged.emit()
+
+    @Slot()
+    def close_all(self) -> None:
+        self._open_cancelled = self._opening
+        self.grid.close_all()
 
     def _set_error(self, message: str) -> None:
         if message != self._error:

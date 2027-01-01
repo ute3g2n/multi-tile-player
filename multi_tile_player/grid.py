@@ -42,7 +42,9 @@ class TileGrid(QAbstractListModel):
         self._sample = sample
         self._slots: list[Reservation] = []
         self._messages: list[str] = []
-        self._inserting = False
+        self._mutating = False
+        self._deferred_end = False
+        self._deferred_removals: dict[Reservation, str] = {}
         self.dimensions: tuple[int, int] | None = None
 
     def rowCount(self, parent: QModelIndex | QPersistentModelIndex = QModelIndex()) -> int:
@@ -67,7 +69,7 @@ class TileGrid(QAbstractListModel):
 
     @Property(bool, notify=changed)
     def busy(self) -> bool:
-        return self._inserting or any(slot.pending for slot in self._slots)
+        return self._mutating or any(slot.pending for slot in self._slots)
 
     @Property(str, notify=changed)
     def message(self) -> str:
@@ -122,13 +124,14 @@ class TileGrid(QAbstractListModel):
         for slot in added:
             slot.tile.changed.connect(lambda slot=slot: self._tile_changed(slot))
         new_layout = self.dimensions is None
-        self._inserting = True
+        self._mutating = True
         self.beginInsertRows(QModelIndex(), previous_count, previous_count + count - 1)
         self.dimensions = (cols, rows)
         self._slots.extend(added)
         self.endInsertRows()
-        self._inserting = False
-        if new_layout:
+        if self._finish_model_change():
+            return 0
+        if new_layout and self._slots:
             self.dimensionsChanged.emit()
         self.changed.emit()
         for slot in added:
@@ -142,7 +145,7 @@ class TileGrid(QAbstractListModel):
             return
         slot.tile.attach_output(output)
         slot.attached = True
-        if not self._inserting:
+        if not self._mutating:
             self._start(slot)
 
     def _start(self, slot: Reservation) -> None:
@@ -163,7 +166,13 @@ class TileGrid(QAbstractListModel):
             self.changed.emit()
 
     def _remove(self, slot: Reservation, message: str = "") -> None:
+        if slot not in self._slots:
+            return
+        if self._mutating:
+            self._deferred_removals[slot] = message or self._deferred_removals.get(slot, "")
+            return
         row = self._slots.index(slot)
+        self._mutating = True
         self.beginRemoveRows(QModelIndex(), row, row)
         self._slots.pop(row)
         slot.tile.close()
@@ -171,10 +180,28 @@ class TileGrid(QAbstractListModel):
         self.endRemoveRows()
         if message:
             self._messages.append(message)
-        if not self._slots:
+        self._unlock_if_empty()
+        if not self._finish_model_change():
+            self.changed.emit()
+
+    def _unlock_if_empty(self) -> None:
+        if not self._slots and self.dimensions is not None:
             self.dimensions = None
             self.dimensionsChanged.emit()
-        self.changed.emit()
+
+    def _finish_model_change(self) -> bool:
+        # Qt row notifications are synchronous. Honor their close requests
+        # after the current model transaction and before starting added tiles.
+        self._mutating = False
+        if self._deferred_end:
+            self._deferred_end = False
+            self._deferred_removals.clear()
+            self.close_all()
+            return True
+        queued, self._deferred_removals = self._deferred_removals, {}
+        for slot, message in queued.items():
+            self._remove(slot, message)
+        return False
 
     @Slot(int)
     def close_tile(self, number: int) -> None:
@@ -184,14 +211,19 @@ class TileGrid(QAbstractListModel):
 
     @Slot()
     def close_all(self) -> None:
+        if self._mutating:
+            self._deferred_end = True
+            return
         self._messages.clear()
         if self._slots:
+            self._mutating = True
             self.beginRemoveRows(QModelIndex(), 0, len(self._slots) - 1)
             slots, self._slots = self._slots, []
             for slot in slots:
                 slot.tile.close()
                 slot.tile.deleteLater()
             self.endRemoveRows()
-            self.dimensions = None
-            self.dimensionsChanged.emit()
+            self._unlock_if_empty()
+            if self._finish_model_change():
+                return
         self.changed.emit()

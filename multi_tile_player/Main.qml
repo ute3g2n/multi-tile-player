@@ -16,7 +16,7 @@ ApplicationWindow {
     color: "#10151a"
     required property var settings
     required property var grid
-    onClosing: grid.close_all()
+    onClosing: settings.close_all()
 
     header: ToolBar {
         RowLayout {
@@ -33,7 +33,7 @@ ApplicationWindow {
             Button {
                 objectName: "openButton"
                 text: "開く"
-                enabled: !root.grid.busy
+                enabled: !root.settings.opening && !root.grid.busy
                          && root.grid.occupied < tileGrid.gridColumns * tileGrid.gridRows
                          && root.settings.values.video_folder.trim().length > 0
                          && root.settings.filter_valid(filterSetting.draftText)
@@ -45,7 +45,7 @@ ApplicationWindow {
             Button {
                 objectName: "endAllButton"
                 text: "全て終了"
-                onClicked: root.grid.close_all()
+                onClicked: root.settings.close_all()
             }
             Label {
                 objectName: "candidateStatus"

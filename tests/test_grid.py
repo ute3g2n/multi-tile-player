@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QObject
+from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
 
 from multi_tile_player.candidates import Candidate, scan_candidates
 from multi_tile_player.playback import TilePlayback
@@ -148,6 +149,62 @@ def test_late_events_after_close_or_all_end_cannot_revive_slots(grid):
     assert grid.slot_state(0) == "empty" and grid.can_fill(1)
 
 
+@pytest.mark.parametrize("signal_name", ["rowsAboutToBeInserted", "rowsInserted"])
+def test_all_end_during_insert_notifications_waits_for_the_model(grid, signal_name):
+    events = []
+    controllers = []
+
+    def close_on_notification(*_):
+        events.append("insert notification")
+        grid.close_all()
+        events.append("insert notification returned")
+
+    grid.rowsInserted.connect(lambda *_: controllers.extend(attach(grid, range(2))))
+    getattr(grid, signal_name).connect(close_on_notification)
+    grid.rowsAboutToBeRemoved.connect(lambda *_: events.append("remove notification"))
+    grid.fill(videos(2), 2, 1, "random", 0)
+
+    assert events == ["insert notification", "insert notification returned", "remove notification"]
+    assert len(controllers) == 2 and all(tile.closed and not tile.opened for tile in controllers)
+    assert grid.occupied == 0 and not grid.busy and grid.dimensions is None
+
+
+def test_all_end_during_remove_notifications_waits_for_the_model(grid):
+    grid.fill(videos(2), 2, 1, "random", 0)
+    first, second = attach(grid, range(2))
+    events = []
+
+    def close_on_notification(parent, start, end):
+        events.append((start, end))
+        grid.rowsAboutToBeRemoved.disconnect(close_on_notification)
+        grid.close_all()
+        events.append("remove notification returned")
+
+    grid.rowsAboutToBeRemoved.connect(close_on_notification)
+    grid.rowsRemoved.connect(lambda *_: events.append("row removed"))
+    grid.close_tile(0)
+
+    assert events == [(0, 0), "remove notification returned", "row removed", "row removed"]
+    assert first.closed and second.closed
+    assert grid.occupied == 0 and not grid.busy and grid.dimensions is None
+
+
+def test_close_tile_during_insert_notification_removes_only_that_reservation(grid):
+    controllers = []
+
+    def close_second(*_):
+        controllers.extend(attach(grid, range(2)))
+        grid.close_tile(1)
+
+    grid.rowsInserted.connect(close_second)
+    grid.fill(videos(2), 2, 1, "random", 0)
+
+    first, second = controllers
+    assert len(first.opened) == 1 and not first.closed
+    assert not second.opened and second.closed
+    assert grid.occupied == 1 and grid.tile_at(1) is None
+
+
 def test_settings_grid_dimensions_cannot_change_during_load_or_playback(tmp_path, app):
     from multi_tile_player.app import SettingsController
     from multi_tile_player.settings import Settings, SettingsStore
@@ -167,3 +224,104 @@ def test_settings_grid_dimensions_cannot_change_during_load_or_playback(tmp_path
     assert controller.update("cols", "3")
     assert store.load().cols == 3
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+@pytest.fixture
+def folder_controller(tmp_path, app):
+    from multi_tile_player.app import SettingsController
+    from multi_tile_player.settings import Settings, SettingsStore
+
+    clips = tmp_path / "clips"
+    clips.mkdir()
+    (clips / "clip.mp4").touch()
+    store = SettingsStore(tmp_path / "settings.json")
+    store.save(Settings(video_folder=str(clips)))
+    controller = SettingsController(store, tile_factory=FakeTile)
+    yield controller, store
+    controller.grid.close_all()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def test_open_ignores_reentry_between_scan_and_reservation(folder_controller):
+    controller, store = folder_controller
+    reentrant = []
+
+    def open_again():
+        controller.candidateStatusChanged.disconnect(open_again)
+        reentrant.append(controller.open_tiles("no match"))
+
+    controller.candidateStatusChanged.connect(open_again)
+    assert controller.open_tiles("clip")
+    assert reentrant == [False]
+    assert controller.grid.occupied == 1
+    assert store.load().filter_text == "clip"
+
+
+def test_all_end_cancels_an_open_before_the_grid_can_reserve(folder_controller):
+    controller, _ = folder_controller
+    cancel = controller.close_all
+    controller.candidateStatusChanged.connect(cancel)
+    assert not controller.open_tiles("clip")
+    assert controller.grid.occupied == 0
+    controller.candidateStatusChanged.disconnect(cancel)
+    assert controller.open_tiles("clip")
+    assert controller.grid.occupied == 1
+
+
+def test_other_instance_changes_dimensions_only_for_the_next_grid(folder_controller):
+    from multi_tile_player.app import SettingsController
+
+    controller, store = folder_controller
+    assert controller.open_tiles("clip")
+    other = SettingsController(store)
+    assert other.update("rows", "2") and other.update("cols", "3")
+    assert controller.update("seek_seconds", "12")
+    assert (controller.values["cols"], controller.values["rows"]) == ("4", "4")
+    assert (store.load().cols, store.load().rows) == (3, 2)
+    controller.grid.close_all()
+    assert (controller.values["cols"], controller.values["rows"]) == ("3", "2")
+    assert controller.open_tiles("clip")
+    assert controller.grid.dimensions == (3, 2)
+
+
+@pytest.mark.parametrize("phase", ["loading", "seeking"])
+def test_close_during_start_notifications_cannot_restart_the_player(app, phase):
+    from multi_tile_player.grid import TileGrid
+
+    class ObservedPlayer(QMediaPlayer):
+        def __init__(self, parent):
+            super().__init__(parent)
+            self.requests = []
+
+        def setSource(self, source):
+            self.requests.append(source.toLocalFile())
+
+        def hasVideo(self):
+            return True
+
+        def play(self):
+            self.requests.append("play")
+
+    grid = TileGrid(player_factory=lambda parent: TilePlayback(parent, player_factory=ObservedPlayer))
+    assert grid.fill(videos(1), 1, 1, "random", 0) == 1
+    tile = grid.tile_at(0)
+    assert tile is not None
+    players = []
+
+    def cancel_on_notification():
+        if tile.state == phase:
+            players.append(tile.findChild(ObservedPlayer))
+            grid.close_all()
+
+    tile.changed.connect(cancel_on_notification)
+    try:
+        grid.attach(tile, QVideoSink(tile))
+        if phase == "seeking":
+            player = tile.findChild(ObservedPlayer)
+            player.mediaStatusChanged.emit(QMediaPlayer.MediaStatus.LoadedMedia)
+        assert grid.occupied == 0 and not grid.busy
+        assert players[0].requests[-1] == ""
+        assert "play" not in players[0].requests
+    finally:
+        grid.close_all()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
