@@ -45,6 +45,14 @@ class FakePlayer(QMediaPlayer):
         self.audio_count = 0
         self.audio_track = -1
         self.fail_on_pause = False
+        self.rate = 1.0
+
+    def playbackRate(self):
+        return self.rate
+
+    def setPlaybackRate(self, rate):
+        self.rate = rate
+        self.calls.append(("rate", rate))
 
     def setSource(self, source):
         self.calls.append(("source", source.toLocalFile()))
@@ -384,6 +392,218 @@ def test_corrective_seek_keeps_paused_preview_muted_until_target(playback):
     assert player.calls[-1] == ("pause",)
     assert controller.state == "paused" and controller.frameVisible
     assert not player.audioOutput().isMuted()
+
+
+@pytest.fixture
+def move_recovery(playback, monkeypatch):
+    controller, players = playback
+    requests = []
+
+    def request(owner, path, target_ms, finished):
+        assert owner is controller and path == Path("synthetic.mts").absolute()
+        requests.append((target_ms, finished))
+
+    monkeypatch.setattr("multi_tile_player.playback.request_previous_keyframe", request)
+    assert controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 0)
+    player = players[-1]
+    player.loaded()
+    player.frame(0, 33)
+    assert controller.state == "paused"
+    return controller, player, requests
+
+
+@pytest.mark.parametrize(("keyframe_ms", "rewind_ms"), [(54_400, 54_300), (None, 52_000)])
+def test_move_recovers_forward_preview_even_when_clock_stays_at_target(
+    move_recovery, monkeypatch, keyframe_ms, rewind_ms,
+):
+    controller, player, requests = move_recovery
+    player.rate = 1.25
+    assert controller.seek(60_000, pause=True)
+    player.frame(62_637, 62_670)
+    player.frame(63_000, 63_033)
+    assert [target for target, _ in requests] == [60_000]
+    assert player.at == 60_000
+    assert controller.state == "seeking" and not controller.frameVisible
+
+    requests[0][1](keyframe_ms)
+    assert player.calls[-3:] == [("rate", 2.0), ("seek", rewind_ms), ("play",)]
+    assert controller._timeout.interval() == 8_000
+    assert player.audioOutput().isMuted()
+    player.frame(62_637, 62_670)
+    assert len(requests) == 1 and not controller.frameVisible
+
+    monkeypatch.setattr(player, "playbackState", lambda: QMediaPlayer.PlaybackState.PlayingState)
+    player.frame(59_990, 60_023)
+    assert player.calls[-1] == ("pause",)
+    assert controller.state == "seeking" and not controller.frameVisible
+    assert player.rate == 2.0 and player.audioOutput().isMuted()
+    player.playbackStateChanged.emit(QMediaPlayer.PlaybackState.PausedState)
+    assert controller.state == "paused" and controller.frameVisible
+    assert player.calls[-1] == ("rate", 1.25)
+    assert not player.audioOutput().isMuted()
+
+
+def test_move_does_not_lookup_a_keyframe_for_an_unrelated_preview(move_recovery):
+    controller, player, requests = move_recovery
+    assert controller.seek(60_000, pause=True)
+    player.at = 20_000
+    player.frame(62_637, 62_670)
+    assert not requests
+    assert controller.state == "seeking"
+    player.frame(60_000, 60_033)
+    assert controller.state == "paused" and controller.frameVisible
+    assert player.rate == 1.0
+
+
+def test_move_ignores_frames_before_the_backend_receives_the_seek(move_recovery):
+    controller, player, requests = move_recovery
+
+    def announce():
+        if controller.state == "seeking" and player.at == 0:
+            player.frame(60_000, 60_033)
+
+    controller.changed.connect(announce)
+    assert controller.seek(60_000, pause=True)
+    assert player.calls[-1] == ("seek", 60_000)
+    assert controller.state == "seeking" and not controller.frameVisible
+    assert not requests
+
+
+@pytest.mark.parametrize("clock_ms", [60_000, 40_000])
+def test_move_ignores_old_frame_even_if_backend_reports_the_target(move_recovery, clock_ms):
+    controller, player, requests = move_recovery
+    assert controller.seek(60_000)
+    player.frame(60_000, 60_033)
+    assert controller.state == "paused"
+    assert controller.seek(40_000, pause=True)
+
+    player.at = clock_ms
+    player.frame(60_000, 60_033)
+    assert not requests and not controller.frameVisible
+    player.at = 40_000
+    player.frame(40_000, 40_033)
+    assert controller.state == "paused" and controller.frameVisible
+
+
+def test_move_to_zero_can_recover_a_forward_preview(move_recovery):
+    controller, player, requests = move_recovery
+    assert controller.seek(60_000)
+    player.frame(60_000, 60_033)
+    assert controller.seek(0, pause=True)
+    player.frame(2_000, 2_033)
+    assert [target for target, _ in requests] == [0]
+    requests[0][1](None)
+    assert player.calls[-3:] == [("rate", 2.0), ("seek", 0), ("play",)]
+    player.frame(0, 33)
+    assert controller.state == "paused" and controller.frameVisible
+    assert player.rate == 1.0
+
+
+def test_move_can_recover_large_overshoot_but_requires_a_timed_result(move_recovery):
+    controller, player, requests = move_recovery
+    assert controller.seek(60_000, pause=True)
+    player.frame(80_000, 80_033)
+    assert [target for target, _ in requests] == [60_000]
+    requests[0][1](54_400)
+    player.frame(-1, None)
+    assert controller.state == "seeking" and not controller.frameVisible
+    assert player.rate == 2.0
+    player.frame(59_990, 60_023)
+    assert controller.state == "paused" and controller.frameVisible
+    assert player.rate == 1.0
+
+
+@pytest.mark.parametrize("ending", ["close", "timeout", "replace"])
+def test_stale_move_keyframe_result_cannot_resume_playback(move_recovery, ending):
+    controller, player, requests = move_recovery
+    assert controller.seek(60_000, pause=True)
+    player.frame(62_637, 62_670)
+    assert len(requests) == 1
+    if ending == "close":
+        controller.close()
+    elif ending == "timeout":
+        controller._timeout.timeout.emit()
+        assert controller.state == "paused" and controller.positionMs == 0
+    else:
+        assert controller.seek(80_000)
+    calls = player.calls[:]
+    requests[0][1](54_400)
+    assert player.calls == calls
+
+
+@pytest.mark.parametrize("ending", ["close", "timeout", "replace"])
+def test_in_progress_move_recovery_restores_rate_on_abort(move_recovery, ending):
+    controller, player, requests = move_recovery
+    player.rate = 0.75
+    assert controller.seek(60_000, pause=True)
+    player.frame(62_637, 62_670)
+    requests[0][1](54_400)
+    assert player.rate == 2.0
+    if ending == "close":
+        controller.close()
+        assert controller.state == "empty"
+    elif ending == "timeout":
+        controller._timeout.timeout.emit()
+        assert controller.state == "paused"
+        assert controller.positionMs == 0
+        assert controller.frameVisible
+        assert not player.audioOutput().isMuted()
+    else:
+        assert controller.seek(80_000)
+        assert player.at == 80_000
+    assert player.rate == 0.75
+
+
+def test_timed_out_move_stays_pending_until_backend_confirms_pause(move_recovery, monkeypatch):
+    controller, player, requests = move_recovery
+    assert controller.seek(60_000, pause=True)
+    player.frame(62_637, 62_670)
+    requests[0][1](54_400)
+    state = QMediaPlayer.PlaybackState.PlayingState
+    monkeypatch.setattr(player, "playbackState", lambda: state)
+
+    controller._timeout.timeout.emit()
+    assert controller.state == "seeking" and not controller.frameVisible
+    assert player.rate == 2.0 and player.audioOutput().isMuted()
+    assert player.calls[-1] == ("pause",)
+
+    state = QMediaPlayer.PlaybackState.PausedState
+    player.playbackStateChanged.emit(state)
+    assert controller.state == "paused" and controller.frameVisible
+    assert controller.positionMs == 0 and player.rate == 1.0
+    assert not player.audioOutput().isMuted()
+
+
+@pytest.mark.parametrize("stop_succeeds", [True, False])
+def test_move_rollback_stop_is_bounded(move_recovery, monkeypatch, stop_succeeds):
+    controller, player, requests = move_recovery
+    assert controller.seek(60_000, pause=True)
+    player.frame(62_637, 62_670)
+    requests[0][1](54_400)
+    state = QMediaPlayer.PlaybackState.PlayingState
+    stop = player.stop
+
+    def attempt_stop():
+        nonlocal state
+        stop()
+        if stop_succeeds:
+            state = QMediaPlayer.PlaybackState.StoppedState
+            player.playbackStateChanged.emit(state)
+
+    monkeypatch.setattr(player, "playbackState", lambda: state)
+    monkeypatch.setattr(player, "stop", attempt_stop)
+    controller._timeout.timeout.emit()  # The original move timeout requests pause.
+    assert controller.state == "seeking"
+    controller._timeout.timeout.emit()  # An unacknowledged pause triggers stop.
+    assert ("stop",) in player.calls
+    if stop_succeeds:
+        assert controller.state == "paused" and controller.frameVisible and controller.positionMs == 0
+    else:
+        assert controller.state == "seeking"
+        controller._timeout.timeout.emit()
+        assert controller.state == "failed" and not controller.frameVisible
+        assert "一時停止を確認できなかった" in controller.message
+    assert player.rate == 1.0
 
 
 def test_play_requested_during_paused_correction_survives_synchronous_frame(playback, monkeypatch):

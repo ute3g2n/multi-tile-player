@@ -10,6 +10,7 @@ from PySide6.QtCore import QMetaObject, QObject, Property, Qt, QTimer, QUrl, Sig
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer, QVideoFrame, QVideoSink
 
 from .audio_gap_check import request_audio_gap_check
+from .keyframes import request_previous_keyframe
 
 MINUTE_MS = 60_000
 OPEN_TIMEOUT_MS = 20_000
@@ -18,6 +19,10 @@ END_PREROLL_MS = 300
 FRAME_TOLERANCE_MS = 150
 SEEK_PREROLL_MARGIN_MS = 1000
 MAX_SEEK_OVERSHOOT_MS = 15_000
+MOVE_KEYFRAME_MARGIN_MS = 100
+MOVE_FALLBACK_PREROLL_MS = 8_000
+MOVE_RECOVERY_RATE = 2.0
+MOVE_ROLLBACK_GRACE_MS = 250
 
 
 @dataclass(frozen=True)
@@ -71,6 +76,9 @@ class Cue:
     completing_pause: bool = False
     waiting_for_pause: bool = False
     restore_audio_track: int | None = None
+    restore_playback_rate: float | None = None
+    move_seek_started: bool = False
+    rollback_stopping: bool = False
 
     @property
     def timeout_ms(self) -> int:
@@ -96,10 +104,12 @@ class TilePlayback(QObject):
         self._frame_visible = False
         self._message = ""
         self._name = ""
+        self._source_path: Path | None = None
         self._mode = "random"
         self._minutes = 0
         self._video_duration = 0
         self._restoring_move = False
+        self._rollback_cue: Cue | None = None
         self._checking_open_audio = False
         self._timeout = QTimer(self)
         self._timeout.setTimerType(Qt.TimerType.PreciseTimer)
@@ -150,6 +160,7 @@ class TilePlayback(QObject):
         if self._output is None or self._player is not None:
             return False
         self._name, self._mode, self._minutes = name, mode, minutes
+        self._source_path = path.absolute()
         self._message = ""
         player = self._factory(self)
         self._player = player
@@ -179,9 +190,14 @@ class TilePlayback(QObject):
             signal.emit()
 
     def _playback_state(self, player: QMediaPlayer, state: QMediaPlayer.PlaybackState) -> None:
+        if player is not self._player or state == QMediaPlayer.PlaybackState.PlayingState:
+            return
+        if self._rollback_cue is not None:
+            if player.playbackState() != QMediaPlayer.PlaybackState.PlayingState:
+                self._finish_move_rollback(player)
+            return
         cue = self._cue
-        if (player is self._player and cue is not None and cue.waiting_for_pause
-                and state != QMediaPlayer.PlaybackState.PlayingState):
+        if cue is not None and cue.waiting_for_pause:
             self._complete_cue(player, cue, already_stopped=True)
 
     def _media_status(self, player: QMediaPlayer, status: QMediaPlayer.MediaStatus, path: Path) -> None:
@@ -261,7 +277,9 @@ class TilePlayback(QObject):
         opening = from_state == "loading" or (self._cue is not None and self._cue.opening)
         if self._cue is not None:
             restore_audio_track = self._cue.restore_audio_track
-        self._cancel_cue()
+        self._restore_rate(player, self._cancel_cue())
+        if self._player is not player or self._sink is not sink:
+            return
         # Let the decoder produce the last frame instead of seeking beyond its timestamp.
         position = max(0, target_ms - END_PREROLL_MS) if next_state == "ended" else target_ms
         cue = Cue(
@@ -278,6 +296,7 @@ class TilePlayback(QObject):
         if self._cue is not cue:
             return
         if from_state != "loading" or position:
+            cue.move_seek_started = True
             player.setPosition(position)
         if self._cue is cue and not paused_preview:
             player.play()
@@ -289,6 +308,15 @@ class TilePlayback(QObject):
             return
         target_us = cue.target_ms * 1000
         start_us, end_us = frame.startTime(), frame.endTime()
+        origin = cue.move_origin
+        if origin is not None and not cue.corrections:
+            if not cue.move_seek_started or (
+                start_us == origin.frame.startTime() and end_us == origin.frame.endTime()
+                and not start_us <= target_us < end_us
+            ):
+                return
+        if start_us < 0 and cue.restore_playback_rate is not None:
+            return
         if cue.next_state == "ended":
             # Some outputs omit the end timestamp. Keep the last valid tail frame
             # at EOF even when no frame declares a range that contains the target.
@@ -306,11 +334,17 @@ class TilePlayback(QObject):
 
     def _correct_overshoot(self, player: QMediaPlayer, cue: Cue, frame_ms: int) -> None:
         drift = frame_ms - cue.target_ms
-        if (
-            cue.next_state == "ended" or cue.corrections >= 2 or cue.seek_ms == 0
-            or not FRAME_TOLERANCE_MS < drift <= MAX_SEEK_OVERSHOOT_MS
-            or abs(player.position() - frame_ms) > FRAME_TOLERANCE_MS
-        ):
+        if cue.next_state == "ended" or cue.corrections >= 2 or drift <= FRAME_TOLERANCE_MS:
+            return
+        position = player.position()
+        at_frame = abs(position - frame_ms) <= FRAME_TOLERANCE_MS
+        if cue.move_origin is not None and cue.paused_preview and cue.next_state == "paused":
+            # A paused seek may advance the frame without advancing the media
+            # clock. Require one of the two clocks to confirm this seek.
+            if at_frame or abs(position - cue.target_ms) <= FRAME_TOLERANCE_MS:
+                self._retry_move_overshoot(player, cue)
+            return
+        if cue.seek_ms == 0 or not at_frame or drift > MAX_SEEK_OVERSHOOT_MS:
             return
         # Some indexed seeks land at a later decodable segment. Rewind the
         # backend request and decode muted up to the original display target.
@@ -330,6 +364,33 @@ class TilePlayback(QObject):
 
         QTimer.singleShot(0, self, retry)
 
+    def _retry_move_overshoot(self, player: QMediaPlayer, cue: Cue) -> None:
+        path = self._source_path
+        if path is None:
+            return
+        cue.correction_pending = True
+        cue.corrections = 2  # The dedicated move recovery gets one attempt.
+
+        def checked(keyframe_ms: int | None) -> None:
+            if self._cue is not cue or self._player is not player:
+                return
+            if keyframe_ms is not None and 0 < cue.target_ms - keyframe_ms <= MAX_SEEK_OVERSHOOT_MS:
+                before = keyframe_ms - MOVE_KEYFRAME_MARGIN_MS
+            else:
+                before = cue.target_ms - MOVE_FALLBACK_PREROLL_MS
+            cue.seek_ms = max(0, before)
+            cue.paused_preview = False
+            cue.restore_playback_rate = player.playbackRate()
+            player.setPlaybackRate(MOVE_RECOVERY_RATE)
+            if self._cue is not cue or self._player is not player:
+                return
+            cue.correction_pending = False
+            player.setPosition(cue.seek_ms)
+            if self._cue is cue and not cue.completing_pause:
+                player.play()
+
+        request_previous_keyframe(self, path, cue.target_ms, checked)
+
     def _complete_cue(self, player: QMediaPlayer, cue: Cue, *, already_stopped: bool = False) -> None:
         if (cue.opening or cue.move_origin is not None) and cue.next_state != "playing" and not already_stopped:
             # Publish the frame as ready after pausing has completed, keeping
@@ -338,7 +399,8 @@ class TilePlayback(QObject):
             player.pause()
             if self._cue is not cue or self._player is not player:
                 return
-            if cue.opening and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            if ((cue.opening or cue.restore_playback_rate is not None)
+                    and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState):
                 cue.waiting_for_pause = True
                 return
             already_stopped = True
@@ -348,6 +410,12 @@ class TilePlayback(QObject):
             cue.completing_pause = True
             cue.waiting_for_pause = False
             player.setActiveAudioTrack(cue.restore_audio_track)
+            if self._cue is not cue or self._player is not player:
+                return
+        if cue.restore_playback_rate is not None:
+            cue.completing_pause = True
+            cue.waiting_for_pause = False
+            self._restore_rate(player, cue)
             if self._cue is not cue or self._player is not player:
                 return
         self._cancel_cue()
@@ -361,17 +429,28 @@ class TilePlayback(QObject):
             player.audioOutput().setMuted(False)
             self.changed.emit()
 
-    def _cancel_cue(self) -> None:
-        if self._cue is not None and self._sink is not None:
+    @staticmethod
+    def _restore_rate(player: QMediaPlayer, cue: Cue | None) -> None:
+        if cue is not None and cue.restore_playback_rate is not None:
+            rate, cue.restore_playback_rate = cue.restore_playback_rate, None
+            player.setPlaybackRate(rate)
+
+    def _cancel_cue(self) -> Cue | None:
+        cue = self._cue
+        if cue is not None and self._sink is not None:
             self._sink.videoFrameChanged.disconnect(self._on_frame)
         self._cue = None
         self._timeout.stop()
+        return cue
 
     def _on_error(self, player: QMediaPlayer, message: str) -> None:
         if player is self._player:
             self._fail(message or "動画を再生できませんでした。")
 
     def _timed_out(self) -> None:
+        if self._rollback_cue is not None:
+            self._advance_move_rollback(self._rollback_cue)
+            return
         cue = self._cue
         if self._state == "loading":
             phase = "動画の読み込み"
@@ -392,17 +471,49 @@ class TilePlayback(QObject):
         self._message = f"{self._name}: {reason}"
         player, sink, cue = self._player, self._sink, self._cue
         if player is not None and sink is not None and cue is not None and cue.move_origin is not None:
-            self._restore_move(player, sink, cue.move_origin)
+            self._restore_move(player, cue)
             return
         self._release()
         self._state = "failed"
         self.changed.emit()
 
-    def _restore_move(self, player: QMediaPlayer, sink: QVideoSink, origin: MoveOrigin) -> None:
+    def _restore_move(self, player: QMediaPlayer, cue: Cue) -> None:
         self._cancel_cue()
         self._restoring_move = True
+        self._rollback_cue = cue
+        self._timeout.start(MOVE_ROLLBACK_GRACE_MS)
+        player.pause()
+        if self._rollback_cue is cue and player.playbackState() != QMediaPlayer.PlaybackState.PlayingState:
+            self._finish_move_rollback(player)
+
+    def _advance_move_rollback(self, cue: Cue) -> None:
+        player = self._player
+        if player is None:
+            return
+        if player.playbackState() != QMediaPlayer.PlaybackState.PlayingState:
+            self._finish_move_rollback(player)
+        elif not cue.rollback_stopping:
+            # A decoder that does not acknowledge pause still has a bounded stop attempt.
+            cue.rollback_stopping = True
+            self._timeout.start(MOVE_ROLLBACK_GRACE_MS)
+            player.stop()
+            if self._rollback_cue is cue and player.playbackState() != QMediaPlayer.PlaybackState.PlayingState:
+                self._finish_move_rollback(player)
+        else:
+            self._message += " 一時停止を確認できなかったため動画を閉じました。"
+            self._release()
+            self._state = "failed"
+            self.changed.emit()
+
+    def _finish_move_rollback(self, player: QMediaPlayer) -> None:
+        cue, sink = self._rollback_cue, self._sink
+        origin = cue.move_origin if cue is not None else None
+        if origin is None or sink is None:
+            return
+        self._rollback_cue = None
+        self._timeout.stop()
         try:
-            player.pause()
+            self._restore_rate(player, cue)
             if self._player is player:
                 player.setPosition(origin.position_ms)
             if self._player is player and origin.frame.isValid():
@@ -493,14 +604,18 @@ class TilePlayback(QObject):
         return self._player is not None and self._player.isSeekable() and self._duration() > 0
 
     def _release(self) -> None:
-        self._cancel_cue()
+        cue = self._cancel_cue() or self._rollback_cue
+        self._rollback_cue = None
+        self._restoring_move = False
         self._checking_open_audio = False
         player, self._player = self._player, None
+        self._source_path = None
         self._sink = None
         self._video_duration = 0
         self._frame_visible = False
         if player is not None:
             player.stop()
+            self._restore_rate(player, cue)
             player.setVideoSink(None)  # type: ignore[arg-type]
             player.setAudioOutput(None)  # type: ignore[arg-type]
             player.setSource(QUrl())
