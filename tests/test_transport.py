@@ -139,6 +139,108 @@ def test_mouse_dispatch_and_wheel_detents_are_local(transport):
     assert first.state == "paused" and one.at == 12_000
 
 
+def test_seek_overlay_covers_labels_and_bottom_padding_without_moving_rail(transport):
+    window, _, (first, second), (one, two), _ = transport
+    tile = item(window, "tileInput_0")
+    QTest.mouseMove(window, point(tile))
+    overlay = item(window, "tileInfo_0")
+    slider = item(window, "tileSeek_0")
+    label = item(window, "tileTime_0")
+    rail = slider.property("background")
+    assert rail.mapToItem(overlay, QPointF()).y() == pytest.approx(overlay.height() - 8.5)
+
+    # Click on the label and drag from the same row into the bottom padding.
+    label_point = point(label)
+    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, label_point)
+    assert first.state == "seeking"
+    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, label_point)
+    assert first.wants_playback()
+    finish(one)
+    label_position = one.at
+    assert label_position > 0
+    bottom = point(overlay, 0.35, 0.98)
+    QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, label_point)
+    QTest.mouseMove(window, bottom)
+    QTest.mouseRelease(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, bottom)
+    finish(one)
+    assert 50_000 < one.at < 75_000 and one.at != label_position
+    assert two.at == 0 and first.state == second.state == "playing"
+
+
+def test_move_button_cues_existing_tiles_and_pauses_them(transport):
+    window, grid, (first, second), (one, two), _ = transport
+    button = item(window, "moveToStartButton")
+    assert not button.property("enabled")  # Random start has no fixed position.
+    assert not item(window, "openButton").property("enabled")
+    two.length = 240_000
+    settings = window.property("settings")
+    assert settings.update("start_mode", "from_start")
+    minutes = item(window, "toolbarMinutesField")
+    minutes.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(window, Qt.Key.Key_A)
+    assert not button.property("enabled")
+    QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(window, Qt.Key.Key_1)
+    assert button.property("enabled")
+    assert point(button).x() < point(item(window, "openButton")).x()
+    click(window, "moveToStartButton")
+    assert second.state == "paused" and not first.wants_playback()
+    finish(one)
+    finish(two)
+    assert (one.at, two.at) == (60_000, 60_000)
+    assert first.state == second.state == "paused"
+
+    assert settings.update("start_mode", "from_end")
+    click(window, "moveToStartButton")
+    finish(one)
+    finish(two)
+    assert (one.at, two.at) == (120_000, 180_000)
+    assert first.state == second.state == "paused"
+    assert (grid.tile_at(0), grid.tile_at(1)) == (first, second)
+    grid.close_all()
+    assert not button.property("enabled")
+
+
+def test_move_pauses_an_unseekable_tile_and_reports_it(transport):
+    window, grid, (first, second), (one, two), _ = transport
+    one.at = 33_000
+    one.can_seek = False
+    settings = window.property("settings")
+    assert settings.update("start_mode", "from_start")
+    assert settings.update("minutes", 1)
+    click(window, "moveToStartButton")
+    finish(two)
+    assert (one.at, two.at) == (33_000, 60_000)
+    assert first.state == second.state == "paused"
+    assert first.name in grid.transportMessage
+
+
+@pytest.mark.parametrize("failure", ["timeout", "pause"])
+def test_move_restores_the_previous_frame_after_a_failed_seek(transport, failure):
+    window, grid, (first, second), (one, two), _ = transport
+    one.at = 33_000
+    finish(one)
+    original_frame_time = one.videoSink().videoFrame().startTime()
+    settings = window.property("settings")
+    assert settings.update("start_mode", "from_start")
+    assert settings.update("minutes", 1)
+    click(window, "moveToStartButton")
+    assert first.state == "seeking"
+    if failure == "timeout":
+        first._timed_out()
+    else:
+        one.fail_on_pause = True
+        finish(one)
+    QCoreApplication.processEvents()
+    finish(two)
+    assert grid.tile_at(0) is first and first.frameVisible
+    assert one.at == 33_000 and one.videoSink().videoFrame().startTime() == original_frame_time
+    assert first.state == second.state == "paused" and two.at == 60_000
+    reason = "タイムアウト" if failure == "timeout" else "pause failed"
+    assert first.name in first.message and reason in first.message
+
+
 def test_common_shortcuts_drag_clamping_and_failure_are_independent(transport):
     window, grid, (first, second), (one, two), _ = transport
     click(window, "tileInput_0")

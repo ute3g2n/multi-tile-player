@@ -128,6 +128,13 @@ class SettingsController(QObject):
     def seconds_valid(self, draft: str) -> bool:
         return positive_seconds(draft) is not None
 
+    @Slot(str, result=bool)
+    def minutes_valid(self, draft: str) -> bool:
+        try:
+            return integer(draft) >= 0
+        except ValueError:
+            return False
+
     @Slot(str, str, int, result=bool)
     def step_seconds(self, field: str, draft: str, direction: int) -> bool:
         if field not in ("seek_seconds", "wheel_seconds") or direction not in (-1, 1):

@@ -10,8 +10,8 @@ from typing import Any, cast
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, QPersistentModelIndex, Property, Qt, QTimer, Signal, Slot
 
 from .candidates import Candidate
-from .playback import TilePlayback
-from .settings import positive_seconds
+from .playback import TilePlayback, start_position
+from .settings import integer, positive_seconds
 
 SLOT_ROLE = Qt.ItemDataRole.UserRole + 1
 CONTROLLER_ROLE = SLOT_ROLE + 1
@@ -32,6 +32,12 @@ class Reservation:
     wheel_angle: int = 0
 
 
+@dataclass(frozen=True)
+class SeekRequest:
+    target: int
+    pause: bool = False
+
+
 class TileGrid(QAbstractListModel):
     changed = Signal()
     dimensionsChanged = Signal()
@@ -48,11 +54,12 @@ class TileGrid(QAbstractListModel):
         self._slots: list[Reservation] = []
         self._messages: list[str] = []
         self._transport_message = ""
-        self._group_seeks: dict[Reservation, int] = {}
+        self._group_seeks: dict[Reservation, SeekRequest] = {}
         self._active_seek: Reservation | None = None
         self._seek_dispatch = QTimer(self)
         self._seek_dispatch.setSingleShot(True)
         self._seek_dispatch.timeout.connect(self._dispatch_seek)
+        self._preparing_move = False
         self._mutating = False
         self._deferred_end = False
         self._deferred_removals: dict[Reservation, str] = {}
@@ -81,6 +88,10 @@ class TileGrid(QAbstractListModel):
     @Property(bool, notify=changed)
     def busy(self) -> bool:
         return self._mutating or any(slot.pending for slot in self._slots)
+
+    @Property(bool, notify=changed)
+    def hasReadyTiles(self) -> bool:
+        return any(not slot.pending for slot in self._slots)
 
     @Property(str, notify=changed)
     def message(self) -> str:
@@ -111,7 +122,34 @@ class TileGrid(QAbstractListModel):
         delta = direction * seconds * 1000
         for slot in self._slots:
             if not slot.pending:
-                self._group_seeks[slot] = slot.tile.relative_target(delta, self._group_seeks.get(slot))
+                self._group_seeks[slot] = SeekRequest(self._relative_target(slot, delta))
+        self._dispatch_if_idle()
+
+    @Slot(str, str)
+    def move_to_start(self, mode: str, draft: str) -> None:
+        try:
+            minutes = integer(draft)
+        except ValueError:
+            return
+        if mode not in ("from_start", "from_end") or minutes < 0 or self._mutating or self._preparing_move:
+            return
+        slots = [slot for slot in self._slots if not slot.pending]
+        if not slots:
+            return
+        # Pausing a tile can synchronously notify the grid and change its
+        # reservations. Publish the complete request before emitting signals.
+        self._preparing_move = True
+        try:
+            for slot in slots:
+                duration = int(cast(float, slot.tile.durationMs))
+                target = start_position(duration, mode, minutes).position_ms
+                self._group_seeks[slot] = SeekRequest(target, pause=True)
+            self._report_transport("")
+            for slot in slots:
+                if slot in self._slots:
+                    slot.tile.set_playing(False)
+        finally:
+            self._preparing_move = False
         self._dispatch_if_idle()
 
     @Slot(int, float, result=bool)
@@ -130,23 +168,27 @@ class TileGrid(QAbstractListModel):
         if self._active_seek is slot and target == slot.tile.relative_target(0):
             self._group_seeks.pop(slot, None)
             return
-        self._group_seeks[slot] = target
+        self._group_seeks[slot] = SeekRequest(target)
         self._dispatch_if_idle()
+
+    def _relative_target(self, slot: Reservation, delta: int) -> int:
+        pending = self._group_seeks.get(slot)
+        return slot.tile.relative_target(delta, pending.target if pending else None)
 
     def _dispatch_if_idle(self) -> None:
         if not self._seek_dispatch.isActive():
             self._dispatch_seek()
 
     def _dispatch_seek(self) -> None:
-        if self._active_seek is not None:
+        if self._active_seek is not None or self._preparing_move:
             return
         while self._group_seeks and self._active_seek is None:
             slot = next(iter(self._group_seeks))
-            target = self._group_seeks.pop(slot)
+            request = self._group_seeks.pop(slot)
             if slot not in self._slots:
                 continue
             self._active_seek = slot
-            if not slot.tile.seek(target):
+            if not slot.tile.seek(request.target, pause=request.pause):
                 message = f"{slot.tile.name}: シークできません。"
                 self._report_transport(" ／ ".join(filter(None, (self._transport_message, message))))
                 if self._active_seek is slot:
@@ -179,7 +221,7 @@ class TileGrid(QAbstractListModel):
         slot.wheel_angle = sign * remaining
         if steps:
             delta = -sign * steps * seconds * 1000
-            self._queue_tile_seek(slot, slot.tile.relative_target(delta, self._group_seeks.get(slot)))
+            self._queue_tile_seek(slot, self._relative_target(slot, delta))
         return True
 
     def can_fill(self, capacity: int) -> bool:

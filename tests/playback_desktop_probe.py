@@ -122,8 +122,9 @@ def main():
     assert wait_for(playback.changed, lambda: playback.state == "playing"), playback.message
     assert playback.positionMs < 1000
     assert wait_for(window.frameSwapped, lambda: center().red() > 170)
-    click(window, "tileInput_0")
-    assert playback.state == "paused"
+    click(window, "moveToStartButton")
+    assert wait_for(playback.changed, lambda: playback.state == "paused" and playback.positionMs >= 59_900)
+    assert wait_for(window.frameSwapped, lambda: center().blue() > 170)
     slider = child(window, "tileSeek_0")
     handle_width = slider.property("handle").width()
     slider_position = (

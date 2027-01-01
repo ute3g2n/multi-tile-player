@@ -171,6 +171,21 @@ ApplicationWindow {
                 ControlGroup {
                     id: transportControls
                     KeyboardButton {
+                        objectName: "moveToStartButton"
+                        text: "移動"
+                        compact: true
+                        grouped: true
+                        accessibleLabel: "開いている動画を指定の開始位置へ移動"
+                        hint: "指定の開始位置へ移動して一時停止"
+                        enabled: root.grid.hasReadyTiles && root.settings.values.start_mode !== "random"
+                                 && root.settings.minutes_valid(toolbarMinutes.draftText)
+                                 && (!settingsButton.checked || root.settings.minutes_valid(panelMinutes.draftText))
+                        onClicked: {
+                            if (toolbarMinutes.commitDraft() && panelMinutes.commitDraft())
+                                root.grid.move_to_start(root.settings.values.start_mode, toolbarMinutes.draftText)
+                        }
+                    }
+                    KeyboardButton {
                         objectName: "openButton"
                         text: "開く"
                         primary: true
@@ -381,7 +396,10 @@ ApplicationWindow {
                     objectName: "tileInput_" + assignedTile.slotNumber
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton
-                    onClicked: {
+                    onClicked: function(mouse) {
+                        const point = Qt.point(mouse.x, mouse.y)
+                        if (tileInfo.visible && tileInfo.contains(tileInfo.mapFromItem(tileInput, point)))
+                            return
                         assignedTile.forceActiveFocus(Qt.MouseFocusReason)
                         assignedTile.tileController.toggle()
                     }
@@ -434,7 +452,8 @@ ApplicationWindow {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: timeRow.height + positionSlider.height + 3
+                    readonly property int seekRailHeight: 15
+                    height: timeRow.height + seekRailHeight + 3
                     color: "#74090e15"
                     clip: true
                     gradient: Gradient {
@@ -481,10 +500,8 @@ ApplicationWindow {
                   Slider {
                     id: positionSlider
                     objectName: "tileSeek_" + assignedTile.slotNumber
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 15
+                    anchors.fill: parent
+                    topPadding: padding + parent.height - tileInfo.seekRailHeight
                     leftPadding: 8
                     rightPadding: 8
                     hoverEnabled: true

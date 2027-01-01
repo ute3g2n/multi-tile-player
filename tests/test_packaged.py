@@ -217,6 +217,17 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
             item.element_info.name == "00:00:00 / 00:00:30"
             for item in controls.descendants(control_type="Text")
         ), "The packaged player advanced before a play command"
+        control_named("全て再生／一時停止").invoke()
+        assert wait_for(lambda: any(
+            item.element_info.name == "00:00:01 / 00:00:30"
+            for item in controls.descendants(control_type="Text")
+        )), "The packaged player did not start playback"
+        control_named("開いている動画を指定の開始位置へ移動").invoke()
+        QTest.qWait(1200)
+        assert any(
+            item.element_info.name == "00:00:00 / 00:00:30"
+            for item in controls.descendants(control_type="Text")
+        ), "The move button did not return to the start and pause"
         assert len(windows()) == 1
         assert shortcut.read_bytes() == shortcut_bytes
         control_named("シークバー").click_input()
