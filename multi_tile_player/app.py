@@ -9,7 +9,7 @@ from PySide6.QtCore import QObject, Property, QStandardPaths, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
-from .settings import SettingsStore, integer, valid_filter
+from .settings import Settings, SettingsStore, integer, valid_filter
 
 NUMERIC_FIELDS = {"cols", "rows", "minutes", "seek_seconds", "wheel_seconds"}
 
@@ -59,15 +59,18 @@ class SettingsController(QObject):
     def update(self, name: str, value: Any) -> bool:
         if name not in self._settings.__dataclass_fields__ or name == "filter_history":
             return False
+
+        def edit(current: Settings) -> Settings:
+            updated = replace(current, **{name: value})
+            if name == "filter_text" and value and valid_filter(value):
+                history = tuple(entry for entry in updated.filter_history if entry != value)
+                return replace(updated, filter_history=(value, *history))
+            return updated
+
         try:
             if name in NUMERIC_FIELDS:
                 value = integer(value)
-            updated = replace(self._settings, **{name: value})
-            if name == "filter_text" and value and valid_filter(value):
-                history = tuple(entry for entry in updated.filter_history if entry != value)
-                updated = replace(updated, filter_history=(value, *history))
-            if updated != self._settings or type(value) is not type(getattr(self._settings, name)):
-                self._store.save(updated)
+            updated = self._store.update(self._settings, edit)
         except ValueError as error:
             self._set_error(str(error))
             return False

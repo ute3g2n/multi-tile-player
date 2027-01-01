@@ -147,3 +147,65 @@ def test_default_and_explicit_settings_paths_are_separate(settings_types, paths,
     assert explicit.path == path
     assert explicit.legacy_path is None
     assert isinstance(explicit.path, Path)
+
+
+def test_legacy_grid_accepts_strings_the_old_integer_parser_used(settings_types, paths):
+    _, store_type = settings_types
+    path, legacy = paths
+    legacy.write_text('{"rows": " +3 ", "cols": " 2 "}', encoding="utf-8")
+    settings = store_type(path, legacy).load()
+    assert (settings.cols, settings.rows) == (2, 3)
+
+
+def test_settings_edits_from_two_instances_merge(settings_types, paths):
+    from multi_tile_player.app import SettingsController
+
+    _, store_type = settings_types
+    path, _ = paths
+    first = SettingsController(store_type(path))
+    second = SettingsController(store_type(path))
+    assert first.update("rows", "3")
+    assert second.update("cols", "2")
+    settings = store_type(path).load()
+    assert (settings.cols, settings.rows) == (2, 3)
+
+
+def test_blocked_write_lock_preserves_saved_settings(settings_types, paths):
+    from PySide6.QtCore import QLockFile
+
+    settings, store_type = settings_types
+    path, _ = paths
+    store = store_type(path)
+    original = replace(settings(), rows=2)
+    store.save(original)
+    lock = QLockFile(str(path) + ".lock")
+    assert lock.tryLock(0)
+    try:
+        with pytest.raises(OSError):
+            store.save(replace(original, rows=3))
+        assert store.load() == original
+    finally:
+        lock.unlock()
+
+
+def test_controller_retains_saved_value_and_reports_write_failure(settings_types, paths, monkeypatch):
+    from multi_tile_player.app import SettingsController
+
+    _, store_type = settings_types
+    path, _ = paths
+    controller = SettingsController(store_type(path))
+    assert controller.update("rows", "3")
+
+    def fail(*_args):
+        raise OSError("test failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("multi_tile_player.settings.os.replace", fail)
+        assert not controller.update("rows", "2")
+        assert controller.values["rows"] == "3"
+        assert controller.error
+        assert store_type(path).load().rows == 3
+
+    assert controller.update("rows", "2")
+    assert controller.error == ""
+    assert store_type(path).load().rows == 2

@@ -47,6 +47,8 @@ def close(engine, window):
 
 @pytest.mark.qml
 def test_grid_and_settings_editor_restore_on_restart(app, tmp_path):
+    from multi_tile_player.settings import SettingsStore
+
     path = tmp_path / "settings.json"
     engine, window = window_from(path)
     try:
@@ -59,14 +61,34 @@ def test_grid_and_settings_editor_restore_on_restart(app, tmp_path):
             button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint(),
         )
         assert child(window, "settingsPanel").property("visible")
+        filter_field = child(window, "filterField")
+        filter_field.forceActiveFocus()
+        QTest.keyClick(window, Qt.Key.Key_A)
         rows = child(window, "rowsField")
         rows.forceActiveFocus()
-        rows.setProperty("text", "3")
+        assert SettingsStore(path).load().filter_history == ()
+        QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(window, Qt.Key.Key_3)
         QTest.keyClick(window, Qt.Key.Key_Return)
         assert child(window, "tileRepeater").property("count") == 12
-        rows.setProperty("text", "0")
+        assert filter_field.property("text") == "a"
+        assert SettingsStore(path).load().filter_history == ()
+        filter_field.forceActiveFocus()
+        QTest.keyClick(window, Qt.Key.Key_Return)
+        assert SettingsStore(path).load().filter_history == ("a",)
+
+        rows.forceActiveFocus()
+        QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(window, Qt.Key.Key_0)
         QTest.keyClick(window, Qt.Key.Key_Return)
         assert child(window, "tileRepeater").property("count") == 12
+        assert rows.property("text") == "3"
+
+        visibility = child(window, "showSeekBarsCheck")
+        assert not visibility.property("checked")
+        visibility.forceActiveFocus()
+        QTest.keyClick(window, Qt.Key.Key_Space)
+        assert visibility.property("checked")
     finally:
         close(engine, window)
 
@@ -74,6 +96,8 @@ def test_grid_and_settings_editor_restore_on_restart(app, tmp_path):
     try:
         assert child(window, "tileGrid").property("gridRows") == 3
         assert child(window, "tileRepeater").property("count") == 12
+        assert child(window, "filterField").property("text") == "a"
+        assert child(window, "showSeekBarsCheck").property("checked")
     finally:
         close(engine, window)
 

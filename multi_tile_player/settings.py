@@ -2,9 +2,13 @@ import json
 import os
 import re
 import tempfile
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
+
+from PySide6.QtCore import QLockFile
 
 
 @dataclass(frozen=True)
@@ -47,7 +51,7 @@ def normalized(raw: dict[str, Any], *, legacy: bool = False) -> Settings:
             continue
         value = raw[name]
         try:
-            number = integer(value) if legacy else value
+            number = int(value) if legacy and isinstance(value, str) else value
         except ValueError:
             continue
         minimum = 0 if name == "minutes" else 1
@@ -85,9 +89,7 @@ def validate(settings: Settings) -> None:
 def read_settings(path: Path) -> dict[str, Any] | None:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise
-    except (OSError, ValueError, RecursionError):
+    except (ValueError, RecursionError):
         return None
     return raw if isinstance(raw, dict) else None
 
@@ -102,18 +104,24 @@ class SettingsStore:
             return normalized(read_settings(self.path) or {})
         except FileNotFoundError:
             pass
+        except OSError:
+            return Settings()
         if self.legacy_path is None:
             return Settings()
         try:
             raw = read_settings(self.legacy_path)
-        except FileNotFoundError:
+        except OSError:
             return Settings()
         if raw is None:
             return Settings()
 
         migrated = normalized(raw, legacy=True)
         try:
-            self.save(migrated)
+            with self._write_lock():
+                try:
+                    return normalized(read_settings(self.path) or {})
+                except FileNotFoundError:
+                    self._write(migrated)
         except OSError:
             # Keep the read-only legacy source available for the next attempt.
             pass
@@ -121,8 +129,35 @@ class SettingsStore:
 
     def save(self, settings: Settings) -> None:
         validate(settings)
-        data = json.dumps(asdict(settings), ensure_ascii=False, indent=2) + "\n"
+        with self._write_lock():
+            self._write(settings)
+
+    def update(self, fallback: Settings, edit: Callable[[Settings], Settings]) -> Settings:
+        """Apply an edit to the latest settings while holding the write lock."""
+        with self._write_lock():
+            try:
+                current = normalized(read_settings(self.path) or {})
+            except FileNotFoundError:
+                current = fallback
+            updated = edit(current)
+            validate(updated)
+            if updated != current:
+                self._write(updated)
+            return updated
+
+    @contextmanager
+    def _write_lock(self) -> Iterator[None]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        lock = QLockFile(str(self.path) + ".lock")
+        if not lock.tryLock(250):
+            raise OSError("Unable to lock settings file")
+        try:
+            yield
+        finally:
+            lock.unlock()
+
+    def _write(self, settings: Settings) -> None:
+        data = json.dumps(asdict(settings), ensure_ascii=False, indent=2) + "\n"
         temporary = None
         try:
             with tempfile.NamedTemporaryFile(

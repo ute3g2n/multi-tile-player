@@ -83,22 +83,23 @@ ApplicationWindow {
                 SettingField {
                     key: "video_folder"
                     caption: "動画フォルダー"
-                    objectName: "folderField"
+                    fieldName: "folderField"
                 }
                 SettingField {
                     key: "filter_text"
                     caption: "名前の絞り込み"
-                    objectName: "filterField"
+                    fieldName: "filterField"
+                    commitOnReturn: true
                 }
                 SettingField {
                     key: "cols"
                     caption: "列数"
-                    objectName: "columnsField"
+                    fieldName: "columnsField"
                 }
                 SettingField {
                     key: "rows"
                     caption: "行数"
-                    objectName: "rowsField"
+                    fieldName: "rowsField"
                 }
                 Label { text: "開始モード" }
                 ComboBox {
@@ -119,18 +120,18 @@ ApplicationWindow {
                 SettingField {
                     key: "minutes"
                     caption: "N（分）"
-                    objectName: "minutesField"
+                    fieldName: "minutesField"
                     enabled: root.settings.values.start_mode !== "random"
                 }
                 SettingField {
                     key: "seek_seconds"
                     caption: "移動秒数"
-                    objectName: "seekSecondsField"
+                    fieldName: "seekSecondsField"
                 }
                 SettingField {
                     key: "wheel_seconds"
                     caption: "ホイール秒数"
-                    objectName: "wheelSecondsField"
+                    fieldName: "wheelSecondsField"
                 }
                 CheckBox {
                     id: showSeekBars
@@ -146,17 +147,40 @@ ApplicationWindow {
         }
     }
 
-    component SettingField: TextField {
-        id: field
+    component SettingField: ColumnLayout {
+        id: setting
         required property string key
         required property string caption
+        required property string fieldName
+        property bool commitOnReturn: false
         Layout.fillWidth: true
-        placeholderText: caption
-        Accessible.name: caption
-        text: root.settings.values[key]
-        onEditingFinished: {
-            root.settings.update(key, text)
-            text = Qt.binding(function() { return root.settings.values[field.key] })
+        spacing: 2
+
+        Label { text: setting.caption }
+        TextField {
+            id: field
+            objectName: setting.fieldName
+            Accessible.name: setting.caption
+            Layout.fillWidth: true
+            readonly property string savedText: root.settings.values[setting.key]
+            property bool edited: false
+            text: savedText
+
+            function commit(): void {
+                root.settings.update(setting.key, text)
+                edited = false
+                text = Qt.binding(function() { return field.savedText })
+            }
+
+            onTextEdited: edited = true
+            onAccepted: {
+                if (setting.commitOnReturn)
+                    commit()
+            }
+            onEditingFinished: {
+                if (!setting.commitOnReturn && edited)
+                    commit()
+            }
         }
     }
 }
