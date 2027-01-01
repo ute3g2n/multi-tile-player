@@ -27,10 +27,26 @@ ApplicationWindow {
                 Accessible.name: "設定"
                 checkable: true
             }
+            Button {
+                objectName: "openButton"
+                text: "開く"
+                onClicked: {
+                    if (root.settings.open_candidates(filterSetting.draftText))
+                        filterSetting.resetDraft()
+                }
+            }
+            Label {
+                objectName: "candidateStatus"
+                text: root.settings.candidateStatus
+                elide: Text.ElideRight
+                Layout.fillWidth: root.settings.error.length === 0
+                visible: root.settings.error.length === 0
+            }
             Label {
                 text: root.settings.error
                 color: "#b12c24"
-                Layout.fillWidth: true
+                visible: root.settings.error.length > 0
+                Layout.fillWidth: visible
                 elide: Text.ElideRight
                 Accessible.role: Accessible.AlertMessage
             }
@@ -86,10 +102,41 @@ ApplicationWindow {
                     fieldName: "folderField"
                 }
                 SettingField {
+                    id: filterSetting
                     key: "filter_text"
                     caption: "名前の絞り込み"
                     fieldName: "filterField"
                     commitOnReturn: true
+                }
+                RowLayout {
+                    Button {
+                        objectName: "hashPreset"
+                        text: "#"
+                        onClicked: filterSetting.setDraft("#")
+                    }
+                    Button {
+                        objectName: "plusPreset"
+                        text: "+++"
+                        onClicked: filterSetting.setDraft("\\+\\+\\+")
+                    }
+                    Button {
+                        objectName: "eitherPreset"
+                        text: "# または +++"
+                        onClicked: filterSetting.setDraft("#|\\+\\+\\+")
+                    }
+                }
+                ComboBox {
+                    objectName: "filterHistory"
+                    Accessible.name: "絞り込み履歴"
+                    Layout.fillWidth: true
+                    model: root.settings.values.filter_history
+                    currentIndex: -1
+                    displayText: "絞り込み履歴"
+                    enabled: count > 0
+                    onActivated: function(index) {
+                        filterSetting.setDraft(textAt(index))
+                        currentIndex = -1
+                    }
                 }
                 SettingField {
                     key: "cols"
@@ -153,6 +200,15 @@ ApplicationWindow {
         required property string caption
         required property string fieldName
         property bool commitOnReturn: false
+        readonly property alias draftText: field.text
+        function setDraft(value: string): void {
+            field.text = value
+            field.edited = true
+        }
+        function resetDraft(): void {
+            field.edited = false
+            field.text = Qt.binding(function() { return field.savedText })
+        }
         Layout.fillWidth: true
         spacing: 2
 
@@ -167,9 +223,8 @@ ApplicationWindow {
             text: savedText
 
             function commit(): void {
-                root.settings.update(setting.key, text)
-                edited = false
-                text = Qt.binding(function() { return field.savedText })
+                if (root.settings.update(setting.key, text) || !setting.commitOnReturn)
+                    setting.resetDraft()
             }
 
             onTextEdited: edited = true

@@ -1,6 +1,7 @@
 import argparse
 import os
 import sys
+from collections import Counter
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from PySide6.QtCore import QObject, Property, QStandardPaths, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
+from .candidates import CandidateScan, scan_candidates
 from .settings import Settings, SettingsStore, integer, valid_filter
 
 NUMERIC_FIELDS = {"cols", "rows", "minutes", "seek_seconds", "wheel_seconds"}
@@ -30,12 +32,15 @@ def settings_store(path: Path | None = None, legacy_path: Path | None = None) ->
 class SettingsController(QObject):
     changed = Signal()
     errorChanged = Signal()
+    candidateStatusChanged = Signal()
 
     def __init__(self, store: SettingsStore, parent: QObject | None = None):
         super().__init__(parent)
         self._store = store
         self._settings = store.load()
         self._error = ""
+        self.candidate_scan = CandidateScan()
+        self._candidate_status = ""
 
     @Property("QVariantMap", notify=changed)  # type: ignore[arg-type]
     def values(self) -> dict[str, Any]:
@@ -50,6 +55,35 @@ class SettingsController(QObject):
     def error(self) -> str:
         return self._error
 
+    @Property(str, notify=candidateStatusChanged)
+    def candidateStatus(self) -> str:
+        return self._candidate_status
+
+    @Slot(str, result=bool)
+    def open_candidates(self, expression: str) -> bool:
+        if not self.update("filter_text", expression):
+            return False
+        try:
+            if not self._settings.video_folder.strip():
+                raise FileNotFoundError
+            result = scan_candidates(Path(self._settings.video_folder), expression)
+        except PermissionError:
+            self._set_error("動画フォルダーへのアクセスが拒否されました。")
+            return False
+        except (FileNotFoundError, NotADirectoryError):
+            self._set_error("動画フォルダーを指定してください。")
+            return False
+        except (OSError, ValueError):
+            self._set_error("動画フォルダーを読み込めませんでした。")
+            return False
+        self.candidate_scan = result
+        counts = Counter(issue.reason for issue in result.issues)
+        summary = [f"候補 {len(result.candidates)} 件"]
+        summary.extend(f"{reason.value} {count} 件" for reason, count in counts.items())
+        self._candidate_status = " ／ ".join(summary)
+        self.candidateStatusChanged.emit()
+        return True
+
     def _set_error(self, message: str) -> None:
         if message != self._error:
             self._error = message
@@ -59,10 +93,13 @@ class SettingsController(QObject):
     def update(self, name: str, value: Any) -> bool:
         if name not in self._settings.__dataclass_fields__ or name == "filter_history":
             return False
+        if name == "filter_text" and not valid_filter(value):
+            self._set_error("正規表現の構文が正しくありません。")
+            return False
 
         def edit(current: Settings) -> Settings:
             updated = replace(current, **{name: value})
-            if name == "filter_text" and value and valid_filter(value):
+            if name == "filter_text" and value:
                 history = tuple(entry for entry in updated.filter_history if entry != value)
                 return replace(updated, filter_history=(value, *history))
             return updated
