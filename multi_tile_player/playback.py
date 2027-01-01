@@ -9,6 +9,8 @@ from typing import cast
 from PySide6.QtCore import QMetaObject, QObject, Property, Qt, QTimer, QUrl, Signal, SignalInstance, Slot
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer, QVideoFrame, QVideoSink
 
+from .audio_gap_check import request_audio_gap_check
+
 MINUTE_MS = 60_000
 OPEN_TIMEOUT_MS = 20_000
 SEEK_TIMEOUT_MS = 8_000
@@ -68,6 +70,7 @@ class Cue:
     opening: bool = False
     completing_pause: bool = False
     waiting_for_pause: bool = False
+    restore_audio_track: int | None = None
 
     @property
     def timeout_ms(self) -> int:
@@ -97,6 +100,7 @@ class TilePlayback(QObject):
         self._minutes = 0
         self._video_duration = 0
         self._restoring_move = False
+        self._checking_open_audio = False
         self._timeout = QTimer(self)
         self._timeout.setTimerType(Qt.TimerType.PreciseTimer)
         self._timeout.setSingleShot(True)
@@ -158,7 +162,7 @@ class TilePlayback(QObject):
         else:
             player.setVideoOutput(self._output)
         self._sink = player.videoSink()
-        player.mediaStatusChanged.connect(lambda status: self._media_status(player, status))
+        player.mediaStatusChanged.connect(lambda status: self._media_status(player, status, path))
         player.playbackStateChanged.connect(lambda state: self._playback_state(player, state))
         player.errorOccurred.connect(lambda _, message: self._on_error(player, message))
         player.durationChanged.connect(lambda _: self._notify_player(player, self.changed))
@@ -180,10 +184,12 @@ class TilePlayback(QObject):
                 and state != QMediaPlayer.PlaybackState.PlayingState):
             self._complete_cue(player, cue, already_stopped=True)
 
-    def _media_status(self, player: QMediaPlayer, status: QMediaPlayer.MediaStatus) -> None:
+    def _media_status(self, player: QMediaPlayer, status: QMediaPlayer.MediaStatus, path: Path) -> None:
         if player is not self._player or self._restoring_move:
             return
         if status == QMediaPlayer.MediaStatus.LoadedMedia and self._state == "loading":
+            if self._checking_open_audio:
+                return
             if not player.hasVideo():
                 self._fail("映像トラックが見つかりません。")
                 return
@@ -194,7 +200,7 @@ class TilePlayback(QObject):
             if start.position_ms and not player.isSeekable():
                 self._fail("指定した開始位置にシークできません。")
                 return
-            self._begin_cue(player, start.position_ms, "ended" if start.at_end else "paused")
+            self._begin_opening_cue(player, path, start)
         elif status == QMediaPlayer.MediaStatus.EndOfMedia:
             if self._state == "seeking":
                 cue = self._cue
@@ -212,8 +218,37 @@ class TilePlayback(QObject):
         elif status == QMediaPlayer.MediaStatus.InvalidMedia:
             self._fail(player.errorString() or "動画を読み込めませんでした。")
 
+    def _begin_opening_cue(self, player: QMediaPlayer, path: Path, start: StartPosition) -> None:
+        next_state = "ended" if start.at_end else "paused"
+        # Identify the selected track by requiring a single track in Qt and in
+        # the MP4 index. The index check also confirms that the track uses AAC.
+        if (
+            not start.position_ms or path.suffix.lower() != ".mp4"
+            or player.activeAudioTrack() != 0 or len(player.audioTracks()) != 1
+        ):
+            self._begin_cue(player, start.position_ms, next_state)
+            return
+
+        self._checking_open_audio = True
+        self._timeout.stop()
+
+        def checked(bypass: bool) -> None:
+            if self._player is not player or not self._checking_open_audio:
+                return
+            restore_audio_track = None
+            if bypass and player.activeAudioTrack() == 0 and len(player.audioTracks()) == 1:
+                restore_audio_track = player.activeAudioTrack()
+                player.setActiveAudioTrack(-1)
+                if self._player is not player:
+                    return
+            self._checking_open_audio = False
+            self._begin_cue(player, start.position_ms, next_state, restore_audio_track=restore_audio_track)
+
+        request_audio_gap_check(self, path, start.position_ms, checked)
+
     def _begin_cue(
         self, player: QMediaPlayer, target_ms: int, next_state: str, *, move_origin: MoveOrigin | None = None,
+        restore_audio_track: int | None = None,
     ) -> None:
         sink = self._sink
         if sink is None:
@@ -224,12 +259,14 @@ class TilePlayback(QObject):
             from_state == "paused" or (self._cue is not None and self._cue.paused_preview)
         )
         opening = from_state == "loading" or (self._cue is not None and self._cue.opening)
+        if self._cue is not None:
+            restore_audio_track = self._cue.restore_audio_track
         self._cancel_cue()
         # Let the decoder produce the last frame instead of seeking beyond its timestamp.
         position = max(0, target_ms - END_PREROLL_MS) if next_state == "ended" else target_ms
         cue = Cue(
             target_ms, next_state, position, paused_preview=paused_preview,
-            move_origin=move_origin, opening=opening,
+            move_origin=move_origin, opening=opening, restore_audio_track=restore_audio_track,
         )
         self._cue = cue
         self._state = "seeking"
@@ -305,6 +342,14 @@ class TilePlayback(QObject):
                 cue.waiting_for_pause = True
                 return
             already_stopped = True
+        if cue.restore_audio_track is not None:
+            # Restoring the track may itself generate state or media status
+            # callbacks. Keep the cue protected until that call returns.
+            cue.completing_pause = True
+            cue.waiting_for_pause = False
+            player.setActiveAudioTrack(cue.restore_audio_track)
+            if self._cue is not cue or self._player is not player:
+                return
         self._cancel_cue()
         self._frame_visible = True
         self._state = cue.next_state
@@ -449,6 +494,7 @@ class TilePlayback(QObject):
 
     def _release(self) -> None:
         self._cancel_cue()
+        self._checking_open_audio = False
         player, self._player = self._player, None
         self._sink = None
         self._video_duration = 0

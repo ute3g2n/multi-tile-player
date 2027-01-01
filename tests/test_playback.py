@@ -42,6 +42,8 @@ class FakePlayer(QMediaPlayer):
         self.at = 0
         self.can_seek = True
         self.track_duration = 0
+        self.audio_count = 0
+        self.audio_track = -1
         self.fail_on_pause = False
 
     def setSource(self, source):
@@ -62,6 +64,16 @@ class FakePlayer(QMediaPlayer):
         track = QMediaMetaData()
         track.insert(QMediaMetaData.Key.Duration, self.track_duration)
         return [track]
+
+    def audioTracks(self):
+        return [QMediaMetaData() for _ in range(self.audio_count)]
+
+    def activeAudioTrack(self):
+        return self.audio_track
+
+    def setActiveAudioTrack(self, index):
+        self.audio_track = index
+        self.calls.append(("audio", index))
 
     def isSeekable(self):
         return self.can_seek
@@ -161,6 +173,99 @@ def test_opens_paused_at_the_requested_frame_then_retains_on_end_and_replays(pla
     assert controller.state == "empty" and not controller.frameVisible
     assert ("stop",) in player.calls and player.calls[-1] == ("source", "")
     assert not player.videoSink() and not player.audioOutput()
+
+
+@pytest.fixture
+def audio_checks(monkeypatch):
+    calls = []
+    monkeypatch.setattr("multi_tile_player.playback.request_audio_gap_check",
+                        lambda _owner, path, target, callback: calls.append((path, target, callback)))
+    return calls
+
+
+@pytest.mark.parametrize(("minutes", "filename", "tracks", "active"), [
+    (0, "normal.mp4", 1, 0),
+    (1, "normal.mkv", 1, 0),
+    (1, "normal.mp4", 0, -1),
+    (1, "normal.mp4", 1, -1),
+    (1, "normal.mp4", 2, 0),
+])
+def test_skips_audio_check_outside_supported_opening_cues(playback, audio_checks, minutes, filename, tracks, active):
+    controller, players = playback
+    controller.open_media(Path(filename), "test", "from_start", minutes)
+    player = players[-1]
+    player.audio_count, player.audio_track = tracks, active
+    player.loaded()
+    player.frame(minutes * 60_000, minutes * 60_000 + 33)
+    assert controller.state == "paused"
+    assert not audio_checks
+    assert controller.seek(90_000)
+    assert ("seek", 90_000) in player.calls
+    assert not audio_checks and player.activeAudioTrack() == active
+
+
+def test_temporary_audio_bypass_restores_only_after_confirmed_pause(playback, audio_checks, monkeypatch):
+    controller, players = playback
+    path = Path("gap.MP4")
+    controller.open_media(path, "test", "from_end", 1)
+    player = players[-1]
+    player.audio_count, player.audio_track = 1, 0
+    player.loaded()
+    player.loaded()
+    assert controller.state == "loading" and not controller.frameVisible
+    assert not controller._timeout.isActive()
+    assert len(audio_checks) == 1 and audio_checks[0][:2] == (path, 120_000)
+    audio_checks[0][2](True)
+    assert player.calls[-3:] == [("audio", -1), ("seek", 120_000), ("play",)]
+    assert controller._timeout.isActive() and controller._timeout.interval() == 20_000
+
+    monkeypatch.setattr(player, "playbackState", lambda: player.PlaybackState.PlayingState)
+    player.frame(120_000, 120_033)
+    assert player.calls[-1] == ("pause",)
+    assert controller.state == "seeking" and player.activeAudioTrack() == -1
+    assert not controller.frameVisible
+
+    monkeypatch.setattr(player, "playbackState", lambda: player.PlaybackState.PausedState)
+    player.playbackStateChanged.emit(player.PlaybackState.PausedState)
+    assert player.calls[-2:] == [("pause",), ("audio", 0)]
+    assert controller.state == "paused" and controller.frameVisible and controller.positionMs == 120_000
+    assert not player.audioOutput().isMuted()
+
+
+def test_stale_audio_check_cannot_affect_replacement_tile(playback, audio_checks):
+    controller, players = playback
+    controller.open_media(Path("first.mp4"), "first", "from_start", 1)
+    first = players[-1]
+    first.audio_count, first.audio_track = 1, 0
+    first.loaded()
+    controller.close()
+
+    controller.open_media(Path("second.mp4"), "second", "from_start", 1)
+    second = players[-1]
+    second.audio_count, second.audio_track = 1, 0
+    second.loaded()
+    audio_checks[0][2](True)
+    assert not any(call[0] in ("audio", "seek", "play") for player in players for call in player.calls)
+    audio_checks[1][2](False)
+    second.frame(60_000, 60_033)
+    assert controller.state == "paused" and controller.frameVisible
+    assert not any(call[0] == "audio" for call in second.calls)
+
+
+def test_eof_audio_bypass_restores_after_final_frame_and_stop(playback, audio_checks):
+    controller, players = playback
+    controller.open_media(Path("tail.mp4"), "tail", "from_end", 0)
+    player = players[-1]
+    player.audio_count, player.audio_track = 1, 0
+    player.loaded()
+    assert audio_checks[0][1] == 179_999
+    audio_checks[0][2](True)
+    assert player.calls[-3:] == [("audio", -1), ("seek", 179_699), ("play",)]
+    player.frame(179_900, None)
+    assert player.activeAudioTrack() == -1
+    player.ended()
+    assert controller.state == "ended" and controller.frameVisible
+    assert player.calls[-1] == ("audio", 0)
 
 
 @pytest.mark.parametrize(("phase", "message"), [
