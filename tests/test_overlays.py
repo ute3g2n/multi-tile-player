@@ -1,0 +1,95 @@
+from collections.abc import Callable
+
+import pytest
+from PySide6.QtCore import QCoreApplication, QPoint, Qt
+from PySide6.QtTest import QTest
+from test_transport import click, item, point, transport  # noqa: F401
+
+pytestmark = pytest.mark.qml
+
+
+def until(condition: Callable[[], bool]):
+    for _ in range(30):
+        if condition():
+            return
+        QTest.qWait(15)
+    assert condition()
+
+
+def rect(node):
+    return (node.x(), node.y(), node.width(), node.height())
+
+
+def test_overlays_hover_touch_and_setting_leave_video_geometry_unchanged(transport):
+    window, _, tiles, players, store = transport
+    view = item(window, "tileGrid")
+    first = item(window, "tileVideoOutput_0")
+    second = item(window, "tileVideoOutput_1")
+    initial = tuple(rect(node) for node in (view, first, second))
+    assert view.width() == window.width() and view.height() == window.height()
+    assert first.property("fillMode") == second.property("fillMode")
+    positions = [player.at for player in players]
+
+    QTest.mouseMove(window, QPoint(window.width() // 2, 2))
+    until(lambda: window.property("operationBarOpen"))
+    assert item(window, "operationBar").property("background").property("color").alpha() < 255
+    assert not item(window, "tileSeek_0").isVisible() and not item(window, "tileSeek_1").isVisible()
+    click(window, "showSeekBarsCheck")
+    assert store.load().show_seek_bars
+    assert all(item(window, f"tileInfo_{index}").isVisible() for index in (0, 1))
+    assert all(item(window, f"tileFileName_{index}").property("text") == tiles[index].name for index in (0, 1))
+    assert "/" in item(window, "tileTime_0").property("text")
+    assert not item(window, "tileClose_1").isVisible()
+    click(window, "showSeekBarsCheck")
+    QTest.mouseMove(window, point(item(window, "tileInput_0")))
+    until(lambda: not window.property("operationBarOpen"))
+    assert item(window, "tileSeek_0").isVisible() and not item(window, "tileSeek_1").isVisible()
+    assert item(window, "tileClose_0").isVisible() and not item(window, "tileClose_1").isVisible()
+    assert tuple(rect(node) for node in (view, first, second)) == initial
+    assert [player.at for player in players] == positions
+
+    window.setProperty("touchControls", True)
+    QCoreApplication.processEvents()
+    assert item(window, "revealControls").isVisible() and item(window, "tileClose_1").isVisible()
+    QTest.mouseMove(window, QPoint(window.width() - 3, window.height() - 3))
+    until(lambda: not window.property("operationBarOpen"))
+    click(window, "revealControls")
+    until(lambda: window.property("operationBarOpen"))
+    click(window, "settingsButton")
+    assert item(window, "settingsPanel").isVisible()
+    assert tuple(rect(node) for node in (view, first, second)) == initial
+
+
+def test_toolbar_and_panel_share_start_position_and_read_only_display_metrics(transport):
+    window, grid, (first, second), players, store = transport
+    QTest.mouseMove(window, QPoint(30, 2))
+    until(lambda: window.property("operationBarOpen"))
+    click(window, "settingsButton")
+    toolbar_mode = item(window, "toolbarStartMode")
+    panel_mode = item(window, "startModeField")
+    toolbar_minutes = item(window, "toolbarMinutesField")
+    panel_minutes = item(window, "minutesField")
+    assert not toolbar_minutes.isEnabled() and not panel_minutes.isEnabled()
+    toolbar_mode.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Down)
+    until(lambda: store.load().start_mode == "from_start")
+    assert panel_mode.property("currentIndex") == 1 and panel_minutes.isEnabled()
+    toolbar_minutes.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(window, Qt.Key.Key_1)
+    QTest.keyClick(window, Qt.Key.Key_Return)
+    assert store.load().minutes == 1 and panel_minutes.property("text") == "1"
+
+    panel_mode.forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Down)
+    until(lambda: toolbar_mode.property("currentIndex") == 2)
+    assert store.load().start_mode == "from_end"
+    assert grid.tile_at(0) is first and grid.tile_at(1) is second
+    assert [player.at for player in players] == [0, 0]
+    metrics = item(window, "displayArea")
+    assert "1000" in metrics.property("text") and "680" in metrics.property("text")
+    window.resize(740, 320)
+    until(lambda: "740" in metrics.property("text") and "320" in metrics.property("text"))
+    scroll = item(window, "settingsScroll")
+    assert scroll.property("contentHeight") > scroll.height()
+    assert not item(window, "columnsField").isEnabled()
