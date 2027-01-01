@@ -194,9 +194,9 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   <div class="brand"><h1>Multi-Tile Player</h1><span class="tag">モック</span><span class="count" id="count"></span><span class="metadata" id="dimensions"></span></div>
   <div class="transport">
     <div class="field skip-field"><label for="seconds">移動秒数</label><div class="stepper"><input id="seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす">▲</button><button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす">▼</button></div></div></div>
-    <button type="button" class="secondary" id="back">秒戻し</button><button type="button" class="secondary" id="forward">秒送り</button>
-    <button type="button" class="secondary" id="toggle">全て再生/一時停止</button><button type="button" class="secondary" id="clean">全て終了</button>
-    <button class="primary" type="button" id="launch">実行</button>
+    <button type="button" class="secondary" id="back" aria-keyshortcuts="ArrowLeft" title="←">秒戻し</button><button type="button" class="secondary" id="forward" aria-keyshortcuts="ArrowRight" title="→">秒送り</button>
+    <button type="button" class="secondary" id="toggle" aria-keyshortcuts="Space" title="Space">全て再生/一時停止</button><button type="button" class="secondary" id="clean">全て終了</button>
+    <button class="primary" type="button" id="launch">開く</button>
   </div>
   <div class="tools"><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
   <p class="message" id="status" role="status"></p>
@@ -219,7 +219,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 </header>
 </div>
 <main class="tiles" id="tiles" aria-label="プレーヤー配置"></main>
-<template id="video-template"><article class="tile"><div class="visual"><strong class="clip-title" aria-hidden="true"></strong><button class="play-surface" type="button"></button><button class="dismiss" type="button">×</button></div><div class="tile-info"><input class="seek" type="range" min="0" step="1"><div class="time-row"><span class="filename"></span><span class="time"></span></div></div></article></template>
+<template id="video-template"><article class="tile"><div class="visual"><strong class="clip-title" aria-hidden="true"></strong><button class="play-surface" type="button" tabindex="-1"></button><button class="dismiss" type="button">×</button></div><div class="tile-info"><input class="seek" type="range" min="0" step="1" tabindex="-1"><div class="time-row"><span class="filename"></span><span class="time"></span></div></div></article></template>
 <template id="empty-template"><article class="tile empty"><strong>空き枠</strong><small></small></article></template>
 <script>
 const sample = [
@@ -328,8 +328,12 @@ function renderTiles() {
       player.position = seekBar.valueAsNumber;
       refreshTimes();
     });
+    seekBar.addEventListener('keydown',event => {
+      if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key)) event.preventDefault();
+    });
     const playback = tile.querySelector('.play-surface');
-    playback.addEventListener('click',() => {
+    playback.addEventListener('click',event => {
+      if (event.detail === 0) return;
       player.playing = !player.playing;
       refreshTimes();
     });
@@ -345,7 +349,7 @@ function renderTiles() {
       slots[index] = null;
       notify(label + 'が空きました。');
       render();
-      if (event.detail === 0) (ui.tiles.querySelector('.play-surface') ?? ui.reveal).focus({preventScroll:true});
+      if (event.detail === 0) (ui.tiles.querySelector('.dismiss') ?? ui.reveal).focus({preventScroll:true});
     });
     return tile;
   }));
@@ -419,6 +423,14 @@ ui.toggle.addEventListener('click',() => {
   for (const player of occupied()) player.playing = !player.playing;
   refreshTimes();
   notify('各動画の再生と一時停止を切り替えました。');
+});
+const playbackShortcuts = new Map([[' ',ui.toggle],['ArrowRight',ui.forward],['ArrowLeft',ui.back]]);
+document.addEventListener('keydown',event => {
+  const action = playbackShortcuts.get(event.key);
+  if (!action || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.target.closest('input:not(.seek), select, textarea, [contenteditable="true"]')) return;
+  event.preventDefault();
+  if (!action.disabled && !(event.key === ' ' && event.repeat)) action.click();
 });
 ui.clean.addEventListener('click',() => {
   slots.fill(null);
