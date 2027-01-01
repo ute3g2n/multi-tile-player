@@ -100,11 +100,11 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 18px;
-  padding: 9px 14px;
-  background: #151925f5;
-  border-bottom: 1px solid var(--edge);
-  box-shadow: 0 8px 28px #0008;
+  gap: 4px 10px;
+  padding: 4px 8px;
+  background: rgb(11 15 24 / .34);
+  backdrop-filter: blur(5px);
+  border-bottom: 1px solid rgb(129 148 181 / .32);
   transform: translateY(calc(-100% - 32px));
   transition: transform 160ms ease;
   pointer-events: none;
@@ -113,14 +113,15 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   transform: translateY(0);
   pointer-events: auto;
 }
-.topbar :is(.brand, .transport, .tools) { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.topbar :is(.brand, .transport, .tools) { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.brand, .skip-field label, .tools a { background: #101624; border-radius: 5px; padding: 3px 6px; }
 .brand h1 { font-size: .95rem; }
-.metadata, .messages, .tools a { color: var(--quiet); font-size: .78rem; }
+.metadata, .tools a { color: var(--quiet); font-size: .78rem; }
 .count, .tag { border: 1px solid var(--edge); border-radius: 99px; padding: 2px 7px; font-size: .72rem; color: var(--accent); }
 .tag { color: var(--quiet); }
 .tools { margin-inline-start: auto; }
-.messages { display: flex; flex-wrap: wrap; gap: 1px 13px; width: 100%; }
-.error { color: #ffaeaa; }
+.message { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.message.error { top: calc(100% + 5px); left: 8px; width: max-content; max-width: calc(100% - 16px); height: auto; padding: 4px 8px; clip-path: none; color: #ffaeaa; background: #161b28; border-radius: 6px; }
 .primary, .secondary {
   border: 1px solid var(--edge);
   border-radius: 7px;
@@ -134,13 +135,21 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 .primary { color: #1a2814; background: var(--accent); border-color: transparent; }
 .secondary:hover:enabled, .dismiss:hover { background: #384156; }
 .primary:hover:enabled { background: #e3ffb2; }
+.topbar :is(.primary, .secondary) { min-height: 30px; padding: 3px 8px; }
 .reveal { position: fixed; top: 5px; right: 8px; z-index: 2; opacity: 0; pointer-events: none; }
 .reveal:focus-visible { opacity: 1; pointer-events: auto; top: auto; bottom: 8px; }
 .field { display: grid; gap: 4px; margin-top: 7px; color: var(--quiet); font-size: .78rem; min-width: 0; }
 .field :is(input, select) { min-width: 0; width: 100%; min-height: 32px; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); background: var(--bg); padding: 5px 8px; }
 .field input:disabled { opacity: .55; }
-.transport .skip-field { display: flex; align-items: center; margin: 0; }
-.skip-field input { width: 65px; }
+.transport .skip-field { display: flex; align-items: center; gap: 4px; margin: 0; }
+.stepper { display: flex; align-items: stretch; height: 30px; border: 1px solid var(--edge); border-radius: 6px; background: var(--bg); }
+.skip-field input { width: 50px; min-height: 0; padding: 3px 5px; border: 0; background: transparent; appearance: textfield; }
+.skip-field input::-webkit-inner-spin-button, .skip-field input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.stepper-buttons { display: grid; grid-template-rows: 1fr 1fr; border-left: 1px solid var(--edge); }
+.stepper-buttons button { min-width: 22px; padding: 0; border: 0; background: #272d3c; color: var(--ink); font-size: 8px; line-height: 1; }
+.stepper-buttons button:first-child { border-bottom: 1px solid var(--edge); border-radius: 0 5px 0 0; }
+.stepper-buttons button:last-child { border-radius: 0 0 5px 0; }
+.stepper-buttons button:hover:enabled { background: #44506b; }
 .settings {
   position: absolute;
   top: calc(100% + 6px);
@@ -169,7 +178,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   .controls.is-pinned .reveal { top: auto; bottom: 8px; }
 }
 @media (max-width: 640px) {
-  .topbar { gap: 6px 9px; padding: 8px; }
+  .topbar { gap: 4px 7px; padding: 4px 6px; }
   .tools { margin-inline-start: 0; }
   .time-row { gap: 2px; grid-template-columns: minmax(0, 1fr); }
   .time { white-space: normal; }
@@ -184,13 +193,13 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 <header class="topbar" id="toolbar" aria-label="一括操作">
   <div class="brand"><h1>Multi-Tile Player</h1><span class="tag">モック</span><span class="count" id="count"></span><span class="metadata" id="dimensions"></span></div>
   <div class="transport">
-    <label class="field skip-field">移動秒数<input id="seconds" type="number" min="1" step="1" value="10"></label>
+    <div class="field skip-field"><label for="seconds">移動秒数</label><div class="stepper"><input id="seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす">▲</button><button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす">▼</button></div></div></div>
     <button type="button" class="secondary" id="back">秒戻し</button><button type="button" class="secondary" id="forward">秒送り</button>
     <button type="button" class="secondary" id="toggle">全て再生/一時停止</button><button type="button" class="secondary" id="clean">全て終了</button>
-    <button class="primary" type="button" id="launch" aria-describedby="launch-hint">実行</button>
+    <button class="primary" type="button" id="launch">実行</button>
   </div>
   <div class="tools"><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
-  <div class="messages"><p id="status" role="status">右下の枠が空いています。</p><p id="launch-hint">空いた枠だけを埋めます。</p></div>
+  <p class="message" id="status" role="status"></p>
 <aside class="settings" id="settings" aria-label="再生設定" hidden>
   <div class="settings-head"><h2>再生設定</h2><button class="secondary" id="settings-close" type="button">閉じる</button></div>
   <section><h3>動画の選択</h3>
@@ -281,7 +290,7 @@ function renderControls() {
   ui.minutes.disabled = ui.mode.value === 'random' || busy;
   const minutesValid = ui.mode.value === 'random' || numberValid(ui.minutes);
   ui.launch.disabled = busy || full || !validLayout || !minutesValid;
-  ui['launch-hint'].textContent = busy ? 'プレーヤーを配置しています。' : full ? '全ての枠が埋まっています。' : !minutesValid ? '0以上の整数で分数を指定してください。' : '空いた枠だけを埋めます。';
+  ui['seconds-down'].disabled = numberValid(ui.seconds) && ui.seconds.valueAsNumber <= 5;
   for (const button of [ui.back,ui.forward]) button.disabled = count === 0 || !numberValid(ui.seconds);
   for (const button of [ui.toggle,ui.clean]) button.disabled = busy || count === 0;
 }
@@ -381,6 +390,20 @@ for (const field of layoutFields) field.addEventListener('input',() => {
   render();
 });
 for (const field of [ui.seconds,ui.minutes,ui.mode]) field.addEventListener('input',renderControls);
+function stepSeconds(direction) {
+  const value = numberValid(ui.seconds) ? ui.seconds.valueAsNumber : 10;
+  const next = value + direction * 5;
+  if (next < 1) return;
+  ui.seconds.value = next;
+  renderControls();
+}
+ui['seconds-up'].addEventListener('click',() => stepSeconds(1));
+ui['seconds-down'].addEventListener('click',() => stepSeconds(-1));
+ui.seconds.addEventListener('keydown',event => {
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+  event.preventDefault();
+  stepSeconds(event.key === 'ArrowUp' ? 1 : -1);
+});
 function seek(direction) {
   const seconds = ui.seconds.valueAsNumber;
   for (const player of occupied()) movePosition(player,seconds * direction);
