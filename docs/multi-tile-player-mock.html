@@ -136,6 +136,8 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 .secondary:hover:enabled, .dismiss:hover { background: #384156; }
 .primary:hover:enabled { background: #e3ffb2; }
 .topbar :is(.primary, .secondary) { min-height: 30px; padding: 3px 8px; }
+.topbar .media-button { display: inline-grid; place-items: center; width: 36px; padding: 0; }
+.media-button svg { width: 17px; height: 17px; fill: currentColor; }
 .reveal { position: fixed; top: 5px; right: 8px; z-index: 2; opacity: 0; pointer-events: none; }
 .reveal:focus-visible { opacity: 1; pointer-events: auto; top: auto; bottom: 8px; }
 .field { display: grid; gap: 4px; margin-top: 7px; color: var(--quiet); font-size: .78rem; min-width: 0; }
@@ -198,9 +200,10 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   <div class="brand"><h1>Multi-Tile Player</h1><span class="tag">モック</span><span class="count" id="count"></span><span class="metadata" id="dimensions"></span></div>
   <div class="transport">
     <div class="field skip-field"><label for="seconds">移動秒数</label><div class="stepper"><input id="seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす">▲</button><button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす">▼</button></div></div></div>
-    <button type="button" class="secondary" id="back" aria-keyshortcuts="ArrowLeft" title="←">秒戻し</button><button type="button" class="secondary" id="forward" aria-keyshortcuts="ArrowRight" title="→">秒送り</button>
+    <button type="button" class="secondary media-button" id="back" aria-label="秒戻し" aria-keyshortcuts="ArrowLeft" title="秒戻し（←）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5 2 12l10 7V5Zm10 0-10 7 10 7V5Z"/></svg></button>
+    <button type="button" class="secondary media-button" id="forward" aria-label="秒送り" aria-keyshortcuts="ArrowRight" title="秒送り（→）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m2 5 10 7-10 7V5Zm10 0 10 7-10 7V5Z"/></svg></button>
     <div class="field skip-field"><label for="wheel-seconds">ホイール秒数</label><div class="stepper"><input id="wheel-seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="wheel-seconds-up" aria-label="ホイール秒数を5秒増やす">▲</button><button type="button" id="wheel-seconds-down" aria-label="ホイール秒数を5秒減らす">▼</button></div></div></div>
-    <button type="button" class="secondary" id="toggle" aria-keyshortcuts="Space" title="Space">全て再生/一時停止</button><button type="button" class="secondary" id="clean">全て終了</button>
+    <button type="button" class="secondary media-button" id="toggle" aria-label="全て再生／一時停止" aria-keyshortcuts="Space" title="全て再生／一時停止（Space）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 5 10 7-10 7V5Zm12 0h3v14h-3zm5 0h3v14h-3z"/></svg></button><button type="button" class="secondary" id="clean">全て終了</button>
     <button class="primary" type="button" id="launch">開く</button>
   </div>
   <div class="tools"><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
