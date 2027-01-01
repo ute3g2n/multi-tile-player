@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, QPointF, Qt
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
@@ -45,6 +45,7 @@ def test_grid_and_settings_editor_restore_on_restart(app, tmp_path):
         assert child(window, "tileGrid").property("gridRows") == 4
         assert child(window, "tileGrid").property("gridColumns") == 4
         button = child(window, "settingsButton")
+        QTest.mouseMove(window, QPoint(20, 2))
         QTest.mouseClick(
             window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
             button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint(),
@@ -106,6 +107,8 @@ def test_candidate_open_uses_editable_presets_and_history(app, tmp_path):
 
     def click(name):
         item = child(window, name)
+        if not item.isVisible():
+            QTest.mouseMove(window, QPoint(20, 2))
         QTest.mouseClick(
             window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
             item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint(),

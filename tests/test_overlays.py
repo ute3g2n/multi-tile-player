@@ -1,9 +1,14 @@
 from collections.abc import Callable
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QPoint, Qt
+from PySide6.QtCore import QCoreApplication, QPoint, QSize, Qt
+from PySide6.QtMultimedia import QVideoFrame, QVideoFrameFormat
 from PySide6.QtTest import QTest
-from test_transport import click, item, point, transport  # noqa: F401
+from test_playback import FakePlayer
+from test_transport import click, item, point
+from test_transport import transport as transport_fixture
+
+transport = transport_fixture
 
 pytestmark = pytest.mark.qml
 
@@ -27,7 +32,6 @@ def test_overlays_hover_touch_and_setting_leave_video_geometry_unchanged(transpo
     second = item(window, "tileVideoOutput_1")
     initial = tuple(rect(node) for node in (view, first, second))
     assert view.width() == window.width() and view.height() == window.height()
-    assert first.property("fillMode") == second.property("fillMode")
     positions = [player.at for player in players]
 
     QTest.mouseMove(window, QPoint(window.width() // 2, 2))
@@ -93,3 +97,49 @@ def test_toolbar_and_panel_share_start_position_and_read_only_display_metrics(tr
     scroll = item(window, "settingsScroll")
     assert scroll.property("contentHeight") > scroll.height()
     assert not item(window, "columnsField").isEnabled()
+    panel_minutes.forceActiveFocus()
+    until(lambda: scroll.property("contentItem").property("contentY") > 0)
+    click(window, "closeSettings")
+    click(window, "tileClose_0")
+    click(window, "openButton")
+    replacement = grid.tile_at(0)
+    assert replacement is not None and replacement is not first
+    new_player = replacement.findChild(FakePlayer)
+    new_player.loaded()
+    assert new_player.at == 120_000
+    assert grid.tile_at(1) is second and players[1].at == 0
+
+
+def test_keyboard_focus_can_reveal_hidden_bar(transport):
+    window, *_ = transport
+    QTest.mouseMove(window, QPoint(window.width() - 3, window.height() - 3))
+    until(lambda: not window.property("operationBarOpen"))
+    item(window, "toolbarKeyboardEntry").forceActiveFocus()
+    QTest.keyClick(window, Qt.Key.Key_Tab)
+    until(lambda: window.property("operationBarOpen"))
+    assert item(window, "openButton").isVisible()
+
+
+
+@pytest.mark.parametrize("source", [(160, 90), (160, 120), (90, 160)])
+def test_video_aspect_ratio_is_centered_in_tile_and_survives_resize(transport, source):
+    window, _, _, players, _ = transport
+    tile = item(window, "playbackTile_0")
+    video = item(window, "tileVideoOutput_0")
+    width, height = source
+    frame = QVideoFrame(QVideoFrameFormat(QSize(width, height), QVideoFrameFormat.PixelFormat.Format_YUV420P))
+    players[0].videoSink().setVideoFrame(frame)
+
+    def check():
+        content = video.property("contentRect")
+        scale = min(tile.width() / width, tile.height() / height)
+        return (
+            abs(content.width() - width * scale) < 1
+            and abs(content.height() - height * scale) < 1
+            and abs(content.center().x() - tile.width() / 2) < 1
+            and abs(content.center().y() - tile.height() / 2) < 1
+        )
+
+    until(check)
+    window.resize(740, 320)
+    until(check)

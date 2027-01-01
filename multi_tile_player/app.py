@@ -15,7 +15,9 @@ from PySide6.QtQuick import QQuickWindow
 from .candidates import CandidateScan, scan_candidates
 from .grid import TileGrid
 from .playback import TilePlayback
+from .presentation import Taskbar, WindowPresentation
 from .settings import Settings, SettingsStore, integer, positive_seconds, valid_filter
+from .taskbar import WindowsTaskbar
 from .transport_keys import TransportKeys
 
 NUMERIC_FIELDS = {"cols", "rows", "minutes", "seek_seconds", "wheel_seconds"}
@@ -191,14 +193,21 @@ class SettingsController(QObject):
         return True
 
 
-def create_engine(store: SettingsStore) -> QQmlApplicationEngine:
+def create_engine(store: SettingsStore, *, taskbar: Taskbar | None = None) -> QQmlApplicationEngine:
     engine = QQmlApplicationEngine()
     controller = SettingsController(store, engine)
-    engine.setInitialProperties({"settings": controller, "grid": controller.grid})
+    if sys.platform == "win32" and QGuiApplication.platformName() == "windows":
+        # Keep hardware decoding available while avoiding a stall during 16-tile seeks.
+        os.environ.setdefault("QT_DISABLE_HW_TEXTURES_CONVERSION", "1")
+        if taskbar is None:
+            taskbar = WindowsTaskbar()
+    presentation = WindowPresentation(engine, controller.close_all, taskbar)
+    engine.setInitialProperties({"settings": controller, "grid": controller.grid, "presentation": presentation})
     engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().with_name("Main.qml"))))
     for window in engine.rootObjects():
         if isinstance(window, QQuickWindow):
             TransportKeys(window, controller.grid)
+            presentation.attach(window)
     return engine
 
 

@@ -31,7 +31,19 @@ def point(node, x=0.5, y=0.5):
 
 
 def click(window, name):
-    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point(item(window, name)))
+    node = item(window, name)
+    if name.startswith("tileClose_"):
+        QTest.mouseMove(window, QPoint(window.width() - 3, window.height() - 3))
+        for _ in range(36):
+            if not window.property("operationBarOpen"):
+                break
+            QTest.qWait(10)
+        QTest.mouseMove(window, point(item(window, name.replace("tileClose_", "tileInput_"))))
+    if not node.isVisible() and window.property("operationBarOpen") is False:
+        QTest.mouseMove(window, QPoint(20, 2))
+    position = point(node)
+    QTest.mouseMove(window, position)
+    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, position)
 
 
 def wheel(window, slot, dy, dx=0, *, inverted=False, pixels=QPoint(), target="tileInput"):
@@ -221,7 +233,9 @@ def test_latest_seek_bar_request_replaces_queued_group_target(transport):
 
 def test_wheel_on_tile_controls_does_not_seek(transport):
     window, _, (first, second), (one, two), _ = transport
-    for control in ("tileClose", "tilePlayPause", "tileSeek"):
+    QTest.mouseMove(window, point(item(window, "tileInput_0")))
+    QTest.qWait(170)
+    for control in ("tileClose", "tileSeek"):
         wheel(window, 0, -120, target=control)
     assert [one.at, two.at] == [0, 0]
     assert (first.state, second.state) == ("playing", "playing")

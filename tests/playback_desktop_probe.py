@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QObject, QPointF, QTimer, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QObject, QPoint, QPointF, QTimer, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -50,9 +50,25 @@ def child(window, name):
     raise AssertionError(name)
 
 
+def leave_bar(window):
+    QTest.mouseMove(window, QPoint(window.width() - 4, window.height() - 4))
+    for _ in range(36):
+        if not window.property("operationBarOpen"):
+            return
+        QTest.qWait(10)
+    raise AssertionError("toolbar did not hide")
+
+
 def click(window, name):
     item = child(window, name)
+    if name.startswith(("tileInput_", "tileClose_", "tileSeek_")):
+        leave_bar(window)
+        surface = child(window, "tileInput_" + name.rsplit("_", 1)[1])
+        QTest.mouseMove(window, surface.mapToScene(QPointF(surface.width() / 2, surface.height() / 2)).toPoint())
+    if not item.isVisible():
+        QTest.mouseMove(window, QPoint(20, 2))
     point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
+    QTest.mouseMove(window, point.toPoint())
     QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point.toPoint())
 
 
@@ -73,6 +89,7 @@ def main():
     assert QTest.qWaitForWindowExposed(window, 3000)
     grid = window.property("grid")
     click(window, "openButton")
+    leave_bar(window)
     playback = grid.tile_at(0)
     assert wait_for(playback.changed, lambda: playback.state == "playing"), playback.message
     video = child(window, "tileVideoOutput_0")
@@ -91,11 +108,11 @@ def main():
     assert wait_for(playback.changed, lambda: playback.state == "ended")
     assert playback.frameVisible and center().blue() > 170
 
-    click(window, "tilePlayPause_0")
+    click(window, "tileInput_0")
     assert wait_for(playback.changed, lambda: playback.state == "playing"), playback.message
     assert playback.positionMs < 1000
     assert wait_for(window.frameSwapped, lambda: center().red() > 170)
-    click(window, "tilePlayPause_0")
+    click(window, "tileInput_0")
     assert playback.state == "paused"
     slider = child(window, "tileSeek_0")
     handle_width = slider.property("handle").width()
@@ -119,6 +136,7 @@ def main():
     assert settings.update("start_mode", "from_end")
     assert settings.update("minutes", "0")
     click(window, "openButton")
+    leave_bar(window)
     playback = grid.tile_at(0)
     tile = child(window, "playbackTile_0")
     assert wait_for(playback.changed, lambda: playback.state == "ended"), playback.message

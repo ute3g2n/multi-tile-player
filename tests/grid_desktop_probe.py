@@ -10,6 +10,17 @@ from multi_tile_player.app import create_engine
 from multi_tile_player.settings import Settings, SettingsStore
 
 
+class TestTaskbar:
+    def set_autohide(self, enabled):
+        pass
+
+    def auto_hidden(self):
+        return False
+
+    def visible(self):
+        return True
+
+
 def main():
     helpers = runpy.run_path(str(Path(__file__).with_name("playback_desktop_probe.py")))
     wait_for, child, click = (helpers[name] for name in ("wait_for", "child", "click"))
@@ -19,7 +30,7 @@ def main():
     store = SettingsStore(config)
     store.save(Settings(video_folder=str(media), rows=side, cols=side, seek_seconds=1, wheel_seconds=2))
     app = QGuiApplication([])
-    engine = create_engine(store)
+    engine = create_engine(store, taskbar=TestTaskbar())
     window, = engine.rootObjects()
     assert QTest.qWaitForWindowExposed(window, 3000)
     grid = window.property("grid")
@@ -75,6 +86,9 @@ def main():
         tile = old[index]
         assert wait_for((tile.changed, tile.positionChanged), lambda: tile.state == "paused" and tile.positionMs > before), (
             index, before, tile.state, tile.positionMs, grid.message, grid.transportMessage,
+            window.isActive(), window.activeFocusItem().objectName(),
+            [request.number for request in grid._group_seeks],
+            grid._active_seek.number if grid._active_seek else None,
         )
         assert abs(tile.positionMs - before - 1000) < 250, (index, before, tile.positionMs)
     QTest.keyClick(window, Qt.Key.Key_Space)
