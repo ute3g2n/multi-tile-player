@@ -1,0 +1,181 @@
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QSize
+from PySide6.QtMultimedia import QMediaPlayer, QVideoFrame, QVideoFrameFormat, QVideoSink
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.mark.parametrize(("duration", "mode", "minutes", "expected", "unknown"), [
+    (1_800_000, "random", 0, 0, False),
+    (1_799_999, "random", 0, 0, False),
+    (1_801_234, "random", 0, 1234, False),
+    (180_000, "from_start", 0, 0, False),
+    (180_000, "from_start", 1, 60_000, False),
+    (180_000, "from_start", 3, 179_999, False),
+    (180_000, "from_start", 9, 179_999, False),
+    (180_000, "from_end", 0, 179_999, False),
+    (180_000, "from_end", 1, 120_000, False),
+    (180_000, "from_end", 3, 0, False),
+    (180_000, "from_end", 9, 0, False),
+    (0, "from_end", 1, 0, True),
+    (0, "from_start", 1, 0, True),
+    (0, "random", 0, 0, True),
+])
+def test_start_position_ms(duration, mode, minutes, expected, unknown):
+    from multi_tile_player.playback import start_position
+
+    def upper(lo, hi):
+        assert lo == 0 and hi == 1234
+        return hi
+
+    result = start_position(duration, mode, minutes, upper)
+    assert (result.position_ms, result.duration_unknown) == (expected, unknown)
+
+
+class FakePlayer(QMediaPlayer):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.calls = []
+        self.length = 180_000
+        self.at = 0
+        self.can_seek = True
+
+    def setSource(self, source):
+        self.calls.append(("source", source.toLocalFile()))
+
+    def duration(self):
+        return self.length
+
+    def hasVideo(self):
+        return True
+
+    def isSeekable(self):
+        return self.can_seek
+
+    def position(self):
+        return self.at
+
+    def setPosition(self, position):
+        self.at = position
+        self.calls.append(("seek", position))
+        self.positionChanged.emit(position)
+
+    def play(self):
+        self.calls.append(("play",))
+
+    def pause(self):
+        self.calls.append(("pause",))
+
+    def stop(self):
+        self.calls.append(("stop",))
+
+    def loaded(self):
+        self.mediaStatusChanged.emit(self.MediaStatus.LoadedMedia)
+
+    def ended(self):
+        self.mediaStatusChanged.emit(self.MediaStatus.EndOfMedia)
+
+    def frame(self, start_ms, end_ms):
+        frame = QVideoFrame(QVideoFrameFormat(QSize(16, 16), QVideoFrameFormat.PixelFormat.Format_YUV420P))
+        frame.setStartTime(start_ms * 1000)
+        frame.setEndTime(end_ms * 1000)
+        self.videoSink().setVideoFrame(frame)
+
+
+@pytest.fixture
+def playback(app):
+    from multi_tile_player.playback import TilePlayback
+
+    players = []
+
+    def player_factory(parent):
+        player = FakePlayer(parent)
+        players.append(player)
+        return player
+
+    controller = TilePlayback(player_factory=player_factory)
+    controller.attach_output(QVideoSink(controller))
+    yield controller, players
+    controller.close()
+
+
+def test_waits_for_load_and_correct_frame_then_retains_on_end_and_replays(playback):
+    controller, players = playback
+    assert controller.open_media(Path("test.mkv"), "test", "from_start", 1)
+    player = players[-1]
+    assert controller.state == "loading"
+    assert not controller.frameVisible
+    assert all(call[0] not in ("seek", "play") for call in player.calls)
+    player.frame(0, 33)
+    assert not controller.frameVisible
+    player.loaded()
+    assert player.calls[-2:] == [("seek", 60_000), ("play",)]
+    assert player.audioOutput().isMuted()
+    player.frame(0, 33)
+    assert not controller.frameVisible
+    player.frame(60_000, 60_033)
+    assert controller.state == "playing" and controller.frameVisible
+    assert not player.audioOutput().isMuted()
+    player.ended()
+    assert controller.state == "ended" and controller.frameVisible
+    assert not any(call[0] == "stop" for call in player.calls)
+    controller.toggle()
+    assert player.calls[-2:] == [("seek", 0), ("play",)]
+    player.frame(0, 33)
+    assert controller.state == "playing"
+    controller.close()
+    assert controller.state == "empty" and not controller.frameVisible
+    assert ("stop",) in player.calls and player.calls[-1] == ("source", "")
+    assert not player.videoSink() and not player.audioOutput()
+
+
+def test_seek_when_paused_and_seek_to_end_then_replay(playback):
+    controller, players = playback
+    controller.open_media(Path("test.mkv"), "test", "random", 0)
+    player = players[-1]
+    player.loaded()
+    player.frame(0, 33)
+    controller.toggle()
+    assert controller.state == "paused"
+    assert controller.seek(60_000)
+    player.frame(145_000, 145_033)
+    assert controller.state == "seeking"
+    player.frame(60_000, 60_033)
+    assert controller.state == "paused"
+    assert player.calls[-1] == ("pause",)
+    assert controller.seek(player.duration())
+    player.frame(179_967, 180_000)
+    assert controller.state == "ended" and controller.frameVisible
+    controller.toggle()
+    assert player.calls[-2:] == [("seek", 0), ("play",)]
+
+
+def test_unknown_duration_falls_back_and_failure_releases_without_stale_updates(playback):
+    controller, players = playback
+    controller.open_media(Path("unknown.mkv"), "unknown", "from_end", 1)
+    first = players[-1]
+    first.length = 0
+    first.loaded()
+    assert first.calls[-1] == ("play",)
+    assert "長さ" in controller.message
+    first.errorOccurred.emit(QMediaPlayer.Error.FormatError, "bad codec")
+    assert controller.state == "failed"
+    assert "unknown" in controller.message and "bad codec" in controller.message
+    assert first.audioOutput() is None
+    controller.open_media(Path("next.mkv"), "next", "from_start", 0)
+    first.ended()
+    assert controller.state == "loading"
+    assert players[-1] is not first
+
+
+def test_unseekable_start_reports_reason_and_stays_hidden(playback):
+    controller, players = playback
+    controller.open_media(Path("test.mkv"), "test", "from_start", 1)
+    player = players[-1]
+    player.can_seek = False
+    player.loaded()
+    assert controller.state == "failed"
+    assert not controller.frameVisible
+    assert "シーク" in controller.message

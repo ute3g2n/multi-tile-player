@@ -9,16 +9,6 @@ from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
 
 
-@pytest.fixture(scope="module")
-def app():
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("QT_QPA_PLATFORM", "offscreen")
-        patch.setenv("QT_QUICK_BACKEND", "software")
-        application = QGuiApplication([])
-        yield application
-        application.shutdown()
-
-
 def window_from(path, legacy_path=None):
     from multi_tile_player.app import create_engine
     from multi_tile_player.settings import SettingsStore
