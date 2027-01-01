@@ -174,6 +174,7 @@ ApplicationWindow {
                     Component.onCompleted: root.grid.attach(assignedTile.tileController, tileVideo)
                 }
                 MouseArea {
+                    id: tileInput
                     objectName: "tileInput_" + assignedTile.slotNumber
                     anchors.fill: parent
                     acceptedButtons: Qt.LeftButton
@@ -182,6 +183,12 @@ ApplicationWindow {
                         assignedTile.tileController.toggle()
                     }
                     onWheel: function(event) {
+                        const point = Qt.point(event.x, event.y)
+                        if (controls.contains(controls.mapFromItem(tileInput, point))
+                            || positionSlider.contains(positionSlider.mapFromItem(tileInput, point))) {
+                            event.accepted = false
+                            return
+                        }
                         const angle = event.inverted ? -event.angleDelta.y : event.angleDelta.y
                         event.accepted = root.grid.wheel_tile(assignedTile.slotNumber, angle, wheelSeconds.draftText)
                     }
@@ -225,7 +232,7 @@ ApplicationWindow {
                     Accessible.name: "再生位置"
                     property real valueBeforePress: 0
                     function submitSeek(): void {
-                        if (!assignedTile.tileController.seek(value))
+                        if (!root.grid.seek_tile(assignedTile.slotNumber, value))
                             value = assignedTile.tileController.positionMs
                     }
                     onPressedChanged: {

@@ -45,16 +45,35 @@ def main():
         Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, False,
     )
     QCoreApplication.sendEvent(window, event)
-    assert wait_for(old[1].changed, lambda: old[1].state == "paused" and old[1].positionMs > previous)
+    assert wait_for(
+        (old[1].changed, old[1].positionChanged),
+        lambda: old[1].state == "paused" and old[1].positionMs > previous,
+    ), (event.isAccepted(), old[1].state, previous, old[1].positionMs, grid.message, grid.transportMessage)
     assert abs(old[1].positionMs - previous - 2000) < 250
     assert old[3].state == "playing"
+    if side == 2:
+        # Confirm the actual backends keep their respective states while
+        # one paused tile and one running tile process the same command.
+        seen_seeking = set()
+
+        def record_seek(index):
+            if old[index].state == "seeking":
+                seen_seeking.add(index)
+
+        old[1].changed.connect(lambda: record_seek(1))
+        old[3].changed.connect(lambda: record_seek(3))
+        paused_before, playing_before = old[1].positionMs, old[3].positionMs
+        QTest.keyClick(window, Qt.Key.Key_Right)
+        assert wait_for(old[3].changed, lambda: seen_seeking == {1, 3} and old[3].state == "playing")
+        assert old[1].state == "paused" and abs(old[1].positionMs - paused_before - 1000) < 250
+        assert wait_for(old[3].positionChanged, lambda: old[3].positionMs >= playing_before + 750)
     QTest.keyClick(window, Qt.Key.Key_Space)
     assert old[1].state == old[3].state == "paused"
     before_seek = [old[index].positionMs for index in (1, 3)]
     QTest.keyClick(window, Qt.Key.Key_Right)
     for index, before in zip((1, 3), before_seek, strict=True):
         tile = old[index]
-        assert wait_for(tile.changed, lambda: tile.state == "paused" and tile.positionMs > before), (
+        assert wait_for((tile.changed, tile.positionChanged), lambda: tile.state == "paused" and tile.positionMs > before), (
             index, before, tile.state, tile.positionMs, grid.message, grid.transportMessage,
         )
         assert abs(tile.positionMs - before - 1000) < 250, (index, before, tile.positionMs)

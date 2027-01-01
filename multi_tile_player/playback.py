@@ -293,6 +293,7 @@ class TilePlayback(QObject):
         duration = self._duration()
         if not player.isSeekable() or duration <= 0:
             self._message = f"{self._name}: シークできません。"
+            self.positionChanged.emit()
             self.changed.emit()
             return False
         target = max(0, min(int(position_ms), duration - 1))
@@ -315,8 +316,8 @@ class TilePlayback(QObject):
             current = int(cast(float, self.positionMs))
         return max(0, min(current + delta_ms, self._duration()))
 
-    def seek_relative(self, delta_ms: int) -> bool:
-        return self.seek(self.relative_target(delta_ms))
+    def can_seek(self) -> bool:
+        return self._player is not None and self._player.isSeekable() and self._duration() > 0
 
     def _release(self) -> None:
         self._cancel_cue()

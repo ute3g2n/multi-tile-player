@@ -4,6 +4,7 @@ import random
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import islice
+from math import isfinite
 from typing import Any, cast
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, QPersistentModelIndex, Property, Qt, QTimer, Signal, Slot
@@ -111,6 +112,28 @@ class TileGrid(QAbstractListModel):
         for slot in self._slots:
             if not slot.pending:
                 self._group_seeks[slot] = slot.tile.relative_target(delta, self._group_seeks.get(slot))
+        self._dispatch_if_idle()
+
+    @Slot(int, float, result=bool)
+    def seek_tile(self, number: int, position_ms: float) -> bool:
+        slot = self._at(number)
+        if slot is None or slot.pending or not isfinite(position_ms):
+            return False
+        if not slot.tile.can_seek():
+            self._report_transport(f"{slot.tile.name}: シークできません。")
+            return False
+        self._queue_tile_seek(slot, int(position_ms))
+        return True
+
+    def _queue_tile_seek(self, slot: Reservation, target: int) -> None:
+        self._report_transport("")
+        if self._active_seek is slot and target == slot.tile.relative_target(0):
+            self._group_seeks.pop(slot, None)
+            return
+        self._group_seeks[slot] = target
+        self._dispatch_if_idle()
+
+    def _dispatch_if_idle(self) -> None:
         if not self._seek_dispatch.isActive():
             self._dispatch_seek()
 
@@ -126,7 +149,8 @@ class TileGrid(QAbstractListModel):
             if not slot.tile.seek(target):
                 message = f"{slot.tile.name}: シークできません。"
                 self._report_transport(" ／ ".join(filter(None, (self._transport_message, message))))
-                self._active_seek = None
+                if self._active_seek is slot:
+                    self._active_seek = None
             elif self._active_seek is slot and slot.tile.state != "seeking":
                 self._active_seek = None
             if self._seek_dispatch.isActive():
@@ -155,11 +179,7 @@ class TileGrid(QAbstractListModel):
         slot.wheel_angle = sign * remaining
         if steps:
             delta = -sign * steps * seconds * 1000
-            if slot in self._group_seeks:
-                self._group_seeks[slot] = slot.tile.relative_target(delta, self._group_seeks[slot])
-                return True
-            moved = slot.tile.seek_relative(delta)
-            self._report_transport("" if moved else f"{slot.tile.name}: シークできません。")
+            self._queue_tile_seek(slot, slot.tile.relative_target(delta, self._group_seeks.get(slot)))
         return True
 
     def can_fill(self, capacity: int) -> bool:

@@ -34,8 +34,8 @@ def click(window, name):
     QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point(item(window, name)))
 
 
-def wheel(window, slot, dy, dx=0, *, inverted=False, pixels=QPoint()):
-    local = point(item(window, f"tileInput_{slot}"))
+def wheel(window, slot, dy, dx=0, *, inverted=False, pixels=QPoint(), target="tileInput"):
+    local = point(item(window, f"{target}_{slot}"))
     event = QWheelEvent(
         QPointF(local), QPointF(window.mapToGlobal(local)), pixels, QPoint(dx, dy),
         Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.NoScrollPhase, inverted,
@@ -93,6 +93,8 @@ def test_mouse_dispatch_and_wheel_detents_are_local(transport):
 
     wheel(window, 0, -240)
     wheel(window, 0, -120)
+    assert one.at == 9_000
+    finish(one)
     finish(one)
     assert [one.at, two.at] == [12_000, 0]
     wheel(window, 0, 0, 240)
@@ -203,3 +205,53 @@ def test_editors_ime_steppers_and_enter_focus(transport):
     finish(two)
     assert [one.at, two.at] == [1_000, 1_000]
     assert (first.state, second.state) == ("playing", "playing")
+
+
+def test_latest_seek_bar_request_replaces_queued_group_target(transport):
+    window, _, (first, second), (one, two), _ = transport
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    assert first.state == "seeking" and two.at == 0
+    click(window, "tileSeek_1")
+    assert second.state == "playing" and two.at == 0
+    finish(one)
+    finish(two)
+    assert 80_000 < two.at < 100_000 and one.at == 7_000
+    assert (first.state, second.state) == ("playing", "playing")
+
+
+def test_wheel_on_tile_controls_does_not_seek(transport):
+    window, _, (first, second), (one, two), _ = transport
+    for control in ("tileClose", "tilePlayPause", "tileSeek"):
+        wheel(window, 0, -120, target=control)
+    assert [one.at, two.at] == [0, 0]
+    assert (first.state, second.state) == ("playing", "playing")
+
+
+def test_queued_slider_reverts_when_tile_loses_seek_support(transport):
+    window, grid, (_, second), (one, two), _ = transport
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    click(window, "tileSeek_1")
+    slider = item(window, "tileSeek_1")
+    assert slider.property("value") > 80_000 and two.at == 0
+    two.can_seek = False
+    finish(one)
+    assert slider.property("value") == 0 and two.at == 0
+    assert second.name in grid.transportMessage
+    click(window, "tileSeek_1")
+    assert slider.property("value") == 0 and two.at == 0
+
+
+def test_repeated_group_seek_can_cancel_before_pending_tiles_start(transport):
+    window, grid, (first, _), (one, two), _ = transport
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    assert first.state == "seeking" and two.at == 0
+    finish(one)
+    assert two.at == 14_000
+    finish(two)
+    assert one.at == 14_000
+    QTest.keyClick(window, Qt.Key.Key_Right)
+    click(window, "endAllButton")
+    QCoreApplication.processEvents()
+    assert grid.occupied == 0
+    assert [call for call in two.calls if call[0] == "seek"] == [("seek", 14_000)]

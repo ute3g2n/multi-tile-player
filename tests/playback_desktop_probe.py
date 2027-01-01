@@ -24,14 +24,17 @@ def wait_for(signal, predicate, timeout=8000):
 
     # A render notification can arrive while the scene graph is still working.
     # Observe pixels on the GUI thread after that notification has returned.
-    signal.connect(changed, Qt.ConnectionType.QueuedConnection)
+    signals = signal if isinstance(signal, tuple) else (signal,)
+    for notification in signals:
+        notification.connect(changed, Qt.ConnectionType.QueuedConnection)
     try:
         timer.start(timeout)
         if not predicate():
             loop.exec()
         return predicate()
     finally:
-        signal.disconnect(changed)
+        for notification in signals:
+            notification.disconnect(changed)
 
 
 def child(window, name):
