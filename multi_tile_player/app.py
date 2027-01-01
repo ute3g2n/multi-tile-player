@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QObject, Property, QStandardPaths, QUrl, Signal, Slot
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 
@@ -219,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("Qt and legacy settings must use different files.")
     app = QGuiApplication([sys.argv[0]])
     app.setApplicationName("MultiTilePlayer")
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("MultiTilePlayer.ico"))))
     engine = create_engine(store)
     if not engine.rootObjects():
         return 1
