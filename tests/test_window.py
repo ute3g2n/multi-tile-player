@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 
 import pytest
@@ -8,12 +10,10 @@ from PySide6.QtTest import QTest
 
 
 @pytest.fixture
-def app(request):
-    platform = "windows" if request.node.get_closest_marker("desktop") else "offscreen"
+def app():
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("QT_QPA_PLATFORM", platform)
-        if platform == "offscreen":
-            patch.setenv("QT_QUICK_BACKEND", "software")
+        patch.setenv("QT_QPA_PLATFORM", "offscreen")
+        patch.setenv("QT_QUICK_BACKEND", "software")
         application = QGuiApplication([])
         yield application
         application.shutdown()
@@ -80,13 +80,33 @@ def test_grid_and_settings_editor_restore_on_restart(app, tmp_path):
 
 @pytest.mark.desktop
 @pytest.mark.skipif(sys.platform != "win32", reason="requires Windows desktop")
-def test_windows_has_one_exposed_native_window(app, tmp_path):
-    engine, window = window_from(tmp_path / "settings.json")
-    try:
-        assert app.platformName() == "windows"
-        assert QTest.qWaitForWindowExposed(window, 3000)
-        assert window.winId()
-        assert [item for item in app.topLevelWindows() if item.isVisible()] == [window]
-        assert child(window, "tileRepeater").property("count") == 16
-    finally:
-        close(engine, window)
+def test_windows_has_one_exposed_native_window(tmp_path):
+    # Each platform plugin needs its own process. Qt cannot safely switch it
+    # by tearing down and recreating QGuiApplication in the same test run.
+    probe = """
+import sys
+from pathlib import Path
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
+from multi_tile_player.app import create_engine, settings_store
+
+app = QGuiApplication([])
+engine = create_engine(settings_store(Path(sys.argv[1])))
+assert app.platformName() == "windows"
+window, = engine.rootObjects()
+assert isinstance(window, QQuickWindow)
+assert QTest.qWaitForWindowExposed(window, 3000)
+assert window.winId()
+assert [item for item in app.topLevelWindows() if item.isVisible()] == [window]
+assert window.findChild(QObject, "tileRepeater").property("count") == 16
+window.close()
+"""
+    environment = dict(os.environ, QT_QPA_PLATFORM="windows")
+    environment.pop("QT_QUICK_BACKEND", None)
+    result = subprocess.run(
+        [sys.executable, "-c", probe, str(tmp_path / "settings.json")],
+        env=environment, capture_output=True, text=True, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr

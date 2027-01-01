@@ -1,0 +1,162 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: root
+    objectName: "mainWindow"
+    visible: true
+    width: 1000
+    height: 680
+    minimumWidth: 360
+    minimumHeight: 300
+    title: "Multi-Tile Player"
+    color: "#10151a"
+    required property var settings
+
+    header: ToolBar {
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            Button {
+                id: settingsButton
+                objectName: "settingsButton"
+                text: "設定"
+                Accessible.name: "設定"
+                checkable: true
+            }
+            Label {
+                text: root.settings.error
+                color: "#b12c24"
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                Accessible.role: Accessible.AlertMessage
+            }
+        }
+    }
+
+    Item {
+        id: tileGrid
+        objectName: "tileGrid"
+        anchors.fill: parent
+        readonly property real gridColumns: Number(root.settings.values.cols)
+        readonly property real gridRows: Number(root.settings.values.rows)
+        readonly property real tileWidth: width / gridColumns
+        readonly property real tileHeight: height / gridRows
+
+        Repeater {
+            objectName: "tileRepeater"
+            // Avoid allocating more tiles than the display can distinguish.
+            model: tileGrid.tileWidth >= 3 && tileGrid.tileHeight >= 3
+                   ? tileGrid.gridRows * tileGrid.gridColumns : 0
+            delegate: Rectangle {
+                required property int index
+                objectName: "tile_" + index
+                x: (index % tileGrid.gridColumns) * tileGrid.tileWidth
+                y: Math.floor(index / tileGrid.gridColumns) * tileGrid.tileHeight
+                width: tileGrid.tileWidth
+                height: tileGrid.tileHeight
+                color: "#151c23"
+                border.color: "#303a45"
+            }
+        }
+    }
+
+    Pane {
+        id: panel
+        objectName: "settingsPanel"
+        visible: settingsButton.checked
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: Math.min(parent.width, 340)
+
+        ScrollView {
+            anchors.fill: parent
+            contentWidth: availableWidth
+
+            ColumnLayout {
+                width: parent.width
+                spacing: 8
+                SettingField {
+                    key: "video_folder"
+                    caption: "動画フォルダー"
+                    objectName: "folderField"
+                }
+                SettingField {
+                    key: "filter_text"
+                    caption: "名前の絞り込み"
+                    objectName: "filterField"
+                }
+                SettingField {
+                    key: "cols"
+                    caption: "列数"
+                    objectName: "columnsField"
+                }
+                SettingField {
+                    key: "rows"
+                    caption: "行数"
+                    objectName: "rowsField"
+                }
+                Label { text: "開始モード" }
+                ComboBox {
+                    id: startMode
+                    objectName: "startModeField"
+                    Accessible.name: "開始モード"
+                    Layout.fillWidth: true
+                    model: ["ランダム", "先頭から N 分後", "末尾の N 分前"]
+                    readonly property var modes: ["random", "from_start", "from_end"]
+                    currentIndex: modes.indexOf(root.settings.values.start_mode)
+                    onActivated: function(index) {
+                        root.settings.update("start_mode", modes[index])
+                        currentIndex = Qt.binding(function() {
+                            return startMode.modes.indexOf(root.settings.values.start_mode)
+                        })
+                    }
+                }
+                SettingField {
+                    key: "minutes"
+                    caption: "N（分）"
+                    objectName: "minutesField"
+                    enabled: root.settings.values.start_mode !== "random"
+                }
+                SettingField {
+                    key: "seek_seconds"
+                    caption: "移動秒数"
+                    objectName: "seekSecondsField"
+                }
+                SettingField {
+                    key: "wheel_seconds"
+                    caption: "ホイール秒数"
+                    objectName: "wheelSecondsField"
+                }
+                CheckBox {
+                    id: showSeekBars
+                    objectName: "showSeekBarsCheck"
+                    text: "シークバー表示"
+                    checked: root.settings.values.show_seek_bars
+                    onToggled: {
+                        root.settings.update("show_seek_bars", checked)
+                        checked = Qt.binding(function() { return root.settings.values.show_seek_bars })
+                    }
+                }
+            }
+        }
+    }
+
+    component SettingField: TextField {
+        id: field
+        required property string key
+        required property string caption
+        Layout.fillWidth: true
+        placeholderText: caption
+        Accessible.name: caption
+        text: root.settings.values[key]
+        onEditingFinished: {
+            root.settings.update(key, text)
+            text = Qt.binding(function() { return root.settings.values[field.key] })
+        }
+    }
+}
