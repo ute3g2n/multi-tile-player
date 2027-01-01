@@ -170,6 +170,39 @@ def test_seek_when_paused_and_seek_to_end_then_replay(playback):
     assert player.calls[-2:] == [("seek", 0), ("play",)]
 
 
+def test_cue_recovers_from_a_decoder_landing_after_the_requested_position(playback):
+    controller, players = playback
+    controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 1)
+    player = players[-1]
+    player.loaded()
+    player.at = 64_580
+    player.frame(64_600, 64_633)
+    assert controller.state == "seeking" and not controller.frameVisible
+    assert player.audioOutput().isMuted()
+    QCoreApplication.processEvents()
+    assert player.calls[-2:] == [("seek", 54_400), ("play",)]
+    player.at = 59_630
+    player.frame(59_650, 59_683)
+    assert not controller.frameVisible
+    player.at = 59_990
+    player.frame(59_990, 60_023)
+    assert controller.frameVisible and controller.state == "playing"
+    assert not player.audioOutput().isMuted()
+
+
+def test_closing_a_tile_cancels_the_scheduled_corrective_seek(playback):
+    controller, players = playback
+    controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 1)
+    player = players[-1]
+    player.loaded()
+    player.at = 64_580
+    player.frame(64_600, 64_633)
+    controller.close()
+    QCoreApplication.processEvents()
+    assert controller.state == "empty"
+    assert [value for action, *value in player.calls if action == "seek"] == [[60_000]]
+
+
 def test_unknown_duration_falls_back_and_failure_releases_without_stale_updates(playback):
     controller, players = playback
     controller.open_media(Path("unknown.mkv"), "unknown", "from_end", 1)
