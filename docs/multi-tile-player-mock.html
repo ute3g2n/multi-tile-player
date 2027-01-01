@@ -120,8 +120,8 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 .count, .tag { border: 1px solid var(--edge); border-radius: 99px; padding: 2px 7px; font-size: .72rem; color: var(--accent); }
 .tag { color: var(--quiet); }
 .tools { margin-inline-start: auto; }
-.message { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.message.error { top: calc(100% + 5px); left: 8px; width: max-content; max-width: calc(100% - 16px); height: auto; padding: 4px 8px; clip-path: none; color: #ffaeaa; background: #161b28; border-radius: 6px; }
+.message { position: fixed; inset: auto 8px 8px auto; z-index: 6; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
+.message.error { width: max-content; max-width: calc(100% - 16px); height: auto; padding: 5px 9px; clip-path: none; color: #ffaeaa; background: #161b28; border: 1px solid var(--edge); border-radius: 6px; }
 .primary, .secondary {
   border: 1px solid var(--edge);
   border-radius: 7px;
@@ -158,7 +158,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   top: calc(100% + 6px);
   right: 8px;
   width: min(325px, calc(100vw - 16px));
-  max-height: min(61dvh, 620px);
+  max-height: min(calc(100dvh - var(--toolbar-height, 38px) - 14px), 620px);
   overflow: auto;
   border: 1px solid var(--edge);
   border-radius: 10px;
@@ -188,8 +188,8 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   .tools { margin-inline-start: 0; }
   .time-row { gap: 2px; grid-template-columns: minmax(0, 1fr); }
   .time { white-space: normal; }
-  .settings { max-height: 54dvh; }
 }
+@media (max-height: 500px) { .settings { position: fixed; top: 8px; max-height: calc(100dvh - 16px); } }
 @media (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
 </style>
 </head>
@@ -197,7 +197,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 <div class="controls" id="controls">
 <button class="reveal secondary" id="reveal" type="button" aria-pressed="false" aria-controls="toolbar">操作バー</button>
 <header class="topbar" id="toolbar" aria-label="一括操作">
-  <div class="brand"><h1>Multi-Tile Player</h1><span class="tag">モック</span><span class="count" id="count"></span><span class="metadata" id="dimensions"></span></div>
+  <div class="brand"><h1>Multi-Tile Player</h1><span class="tag" title="初回は2列×2行のデモです。全て終了すると分割数を変更できます。">モック</span><span class="count" id="count"></span><span class="metadata" id="dimensions"></span></div>
   <div class="transport">
     <div class="field skip-field"><label for="seconds">移動秒数</label><div class="stepper"><input id="seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす">▲</button><button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす">▼</button></div></div></div>
     <button type="button" class="secondary media-button" id="back" aria-label="秒戻し" aria-keyshortcuts="ArrowLeft" title="秒戻し（←）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5 2 12l10 7V5Zm10 0-10 7 10 7V5Z"/></svg></button>
@@ -207,13 +207,12 @@ a { color: var(--quiet); text-underline-offset: .25em; }
     <button class="primary" type="button" id="launch">開く</button>
   </div>
   <div class="tools"><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
-  <p class="message" id="status" role="status"></p>
 <aside class="settings" id="settings" aria-label="再生設定" hidden>
   <div class="settings-head"><h2>再生設定</h2><button class="secondary" id="settings-close" type="button">閉じる</button></div>
   <section><h3>動画の選択</h3>
-    <label class="field">サンプルフォルダー<select id="library"><option value="all">すべてのサンプル</option><option value="nature">自然素材（3本）</option></select></label>
+    <label class="field">サンプルフォルダー<select id="library"><option value="all">すべてのサンプル（16本）</option><option value="nature">自然素材（3本）</option><option value="shortcuts">ショートカットの例（元動画2本）</option></select></label>
     <label class="field">ファイル名の絞り込み<input id="filter" type="text" placeholder="例：^forest" aria-describedby="filter-hint filter-error" spellcheck="false"></label>
-    <p class="hint" id="filter-hint">正規表現を使えます。Enter または「開く」で履歴に残します。</p>
+    <p class="hint" id="filter-hint">モックではブラウザーの正規表現を使います。Enter または「開く」で履歴に残します。</p>
     <p class="filter-error" id="filter-error" role="alert" hidden></p>
     <div class="filter-presets" role="group" aria-label="正規表現プリセット">
       <button class="secondary" type="button" data-filter="#">#</button>
@@ -236,6 +235,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 </header>
 </div>
 <main class="tiles" id="tiles" aria-label="プレーヤー配置"></main>
+<p class="message" id="status" role="status"></p>
 <template id="video-template"><article class="tile"><div class="visual"><strong class="clip-title" aria-hidden="true"></strong><button class="play-surface" type="button" tabindex="-1"></button><button class="dismiss" type="button">×</button></div><div class="tile-info"><input class="seek" type="range" min="0" step="1" tabindex="-1"><div class="time-row"><span class="filename"></span><span class="time"></span></div></div></article></template>
 <template id="empty-template"><article class="tile empty"><strong>空き枠</strong><small></small></article></template>
 <script>
@@ -248,7 +248,24 @@ const sample = [
   { file:'studio_take+++.avi', title:'スタジオ', length:2151, nature:false, scene:'#413d25', glow:'#797044' },
   { file:'railway.mov', title:'車窓', length:3050, nature:false, scene:'#2c3f63', glow:'#566f9d' },
   { file:'architecture#+++.mkv', title:'建築', length:3580, nature:false, scene:'#502d3a', glow:'#905163' },
+  { file:'after_rain.mp4', title:'雨上がり', length:2700, nature:false, scene:'#36325d', glow:'#61568d' },
+  { file:'night_train.mov', title:'夜行列車', length:4420, nature:false, scene:'#2b465f', glow:'#4e6c91' },
+  { file:'market.mp4', title:'市場', length:2630, nature:false, scene:'#593a29', glow:'#987048' },
+  { file:'rooftop.mkv', title:'屋上', length:3100, nature:false, scene:'#463143', glow:'#7c567a' },
+  { file:'backstage.avi', title:'舞台裏', length:3284, nature:false, scene:'#2c4242', glow:'#567576' },
+  { file:'morning_walk.mp4', title:'朝の散歩', length:3585, nature:false, scene:'#504b2d', glow:'#85814d' },
+  { file:'station.mov', title:'駅前', length:1840, nature:false, scene:'#3b3754', glow:'#716b96' },
+  { file:'glass_gallery.mkv', title:'回廊', length:2070, nature:false, scene:'#274257', glow:'#4d7694' },
 ];
+function libraryEntries(library) {
+  if (library === 'shortcuts') return [
+    {name:'morning#.lnk',clip:sample[0]},
+    {name:'morning-copy#.lnk',clip:sample[0]},
+    {name:'night+++.lnk',clip:sample[1]},
+  ];
+  return sample.filter(clip => library === 'all' || clip.nature)
+    .map(clip => ({name:clip.file,clip}));
+}
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
 const settingsKey = 'multi-tile-player.settings';
 const seekFields = [ui.seconds,ui['wheel-seconds']];
@@ -390,7 +407,7 @@ document.addEventListener('fullscreenchange', () => {
   ui.fullscreen.textContent = document.fullscreenElement ? '全画面を終了' : '全画面';
   updateViewSize();
 });
-const makePlayer = (clip, position) => ({ clip, position, playing:false });
+const makePlayer = (clip, position, playing = false) => ({ clip, position, playing });
 let slots = restoredPreferences
   ? Array(ui.cols.valueAsNumber * ui.rows.valueAsNumber).fill(null)
   : [makePlayer(sample[0],323),makePlayer(sample[1],727),makePlayer(sample[2],812),null];
@@ -475,14 +492,17 @@ function renderTiles() {
     const playback = tile.querySelector('.play-surface');
     playback.addEventListener('click',event => {
       if (event.detail === 0) return;
-      player.playing = !player.playing;
+      togglePlayer(player);
       refreshTimes();
     });
     playback.addEventListener('wheel',event => {
       const field = ui['wheel-seconds'];
       if (!event.deltaY || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !numberValid(field)) return;
       event.preventDefault();
-      movePosition(player,event.deltaY < 0 ? field.valueAsNumber : -field.valueAsNumber);
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 3 : 120;
+      const notches = Math.max(1,Math.round(Math.abs(event.deltaY) / unit));
+      const direction = event.deltaY < 0 ? 1 : -1;
+      movePosition(player,direction * notches * field.valueAsNumber);
       refreshTimes();
     },{passive:false});
     const close = tile.querySelector('.dismiss');
@@ -515,13 +535,14 @@ ui.launch.addEventListener('click', () => {
   renderControls();
   window.setTimeout(() => {
     const used = new Set(occupied().map(player => player.clip.file));
-    const candidates = sample.filter(clip => (library === 'all' || clip.nature) && pattern.test(clip.file) && !used.has(clip.file));
+    const matching = libraryEntries(library).filter(({name,clip}) => pattern.test(name) && !used.has(clip.file));
+    const candidates = [...new Map(matching.map(({clip}) => [clip.file,clip])).values()];
     let added = 0;
     slots = slots.map(player => {
       if (player || !candidates.length) return player;
       const [clip] = candidates.splice(Math.floor(Math.random() * candidates.length),1);
       added++;
-      return makePlayer(clip,startingPosition(clip,mode,minutes));
+      return makePlayer(clip,startingPosition(clip,mode,minutes),true);
     });
     const empty = slots.length - occupied().length;
     busy = false;
@@ -565,10 +586,14 @@ function seek(direction) {
 function movePosition(player,seconds) {
   player.position = Math.min(player.clip.length,Math.max(0,player.position + seconds));
 }
+function togglePlayer(player) {
+  if (!player.playing && player.position >= player.clip.length) player.position = 0;
+  player.playing = !player.playing;
+}
 ui.back.addEventListener('click',() => seek(-1));
 ui.forward.addEventListener('click',() => seek(1));
 ui.toggle.addEventListener('click',() => {
-  for (const player of occupied()) player.playing = !player.playing;
+  for (const player of occupied()) togglePlayer(player);
   refreshTimes();
   notify('各動画の再生と一時停止を切り替えました。');
 });
@@ -597,6 +622,9 @@ setInterval(() => {
 render();
 renderFilterHistory();
 new ResizeObserver(updateViewSize).observe(ui.tiles);
+new ResizeObserver(() => {
+  ui.controls.style.setProperty('--toolbar-height', ui.toolbar.offsetHeight + 'px');
+}).observe(ui.toolbar);
 watchPixelRatio();
 </script>
 </body>

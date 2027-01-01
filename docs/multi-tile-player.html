@@ -362,7 +362,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 </svg>
 <nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#shortcuts">ショートカット</a><a href="#mouse">マウス操作</a><a href="#view-mode">全画面表示</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a class="sub" href="#filter-history">絞り込み履歴</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
 <main>
-<header id="overview"><h1>Multi-Tile Player 仕様書</h1><p class="lead">開始位置を指定して動画を並べ、複数の再生位置をまとめて動かせます。</p><p>変更後の仕様案です。<a href="multi-tile-player-mock.html">操作できるUIモックを開く</a></p></header>
+<header id="overview"><h1>Multi-Tile Player 仕様書</h1><p class="lead">開始位置を指定して動画を並べ、複数の再生位置をまとめて動かせます。</p><p>変更後の仕様案です。<a href="multi-tile-player-mock.html">操作モック</a> · <a href="ヒアリング.html">確認中の仕様</a></p></header>
 <figure><div class="states">
   <div><h3>4枠が埋まっている</h3><div class="tiles"><span>A</span><span>B</span><span>C</span><span>D</span></div><p>「開く」は無効です。</p></div>
   <div><h3>右上の動画を閉じる</h3><div class="tiles"><span>A</span><span class="empty">空き</span><span>C</span><span>D</span></div><p>「開く」が有効になります。</p></div>
@@ -377,11 +377,11 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 </div><figcaption>90分の動画では、同じ5分でも基準によって開始位置が変わります。</figcaption></figure>
 <div class="ve-table"><table><thead><tr><th scope="col">開始モード</th><th scope="col">開始位置</th><th scope="col">特殊な場合</th></tr></thead><tbody>
 <tr><th scope="row">ランダム（既定）</th><td>先頭から終了の30分前までの範囲で選びます。</td><td>長さが30分以下、または不明なら先頭から開きます。</td></tr>
-<tr><th scope="row">先頭から N 分後</th><td>先頭から指定分数が経過した位置を使います。</td><td>動画より長い指定は、再生可能な最後の位置に収めます。</td></tr>
+<tr><th scope="row">先頭から N 分後</th><td>先頭から指定分数が経過した位置を使います。</td><td>動画の長さ以上を指定すると、再生可能な最後の位置に収めます。</td></tr>
 <tr><th scope="row">末尾の N 分前</th><td>動画の長さから指定分数を引きます。</td><td>N が動画の長さ以上なら先頭から開きます。N が0なら再生可能な最後の位置で開きます。</td></tr>
 </tbody></table></div>
 <p>N の初期値は0分です。0以上の整数を入力します。位置指定モードで動画の長さを取得できない場合は、その動画を先頭から開きます。画面に対象動画と理由を表示します。</p>
-<p>開始モードと分数は、新しく開く動画に適用します。補完中も、すでに開いている動画の位置はそのままです。</p></section>
+<p>新しく開く動画は、指定した位置から再生を始めます。補完中も、すでに開いている動画の位置と再生状態はそのままです。再生が終わった枠の扱いと、同時再生時の音声は<a href="ヒアリング.html#ending">仕様確認項目</a>です。</p></section>
 
 <section id="seeking"><h2>各動画の現在位置から同じ秒数だけ動かす</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">動画</th><th scope="col">押す前</th><th scope="col">10秒戻し</th><th scope="col">10秒送り</th></tr></thead><tbody>
@@ -390,31 +390,31 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 </tbody></table></div><figcaption>送りと戻しは、それぞれ押す前の位置を基準にした結果です。</figcaption></figure>
 <p>移動秒数の初期値は10秒です。▲と▼で5秒ずつ増減します。5秒未満の値も、1以上の整数であれば直接入力できます。増減操作では1秒未満に下げません。</p>
 <p>「秒送り」または「秒戻し」を押すと、空き枠を除くすべての管理対象に移動を指示します。</p>
-<p>先頭より前には戻りません。末尾を超える指定は動画の終了位置に収めます。再生中か一時停止中かは各動画で維持します。移動に失敗した動画があれば、成功した動画はそのままにして、失敗した動画と理由を表示します。</p>
+<p>先頭より前には戻りません。末尾を超える指定は動画の終了位置に収めます。動画の範囲内で移動した場合は、再生中か一時停止中かを維持します。末尾に達したときの扱いは<a href="ヒアリング.html#ending">仕様確認項目</a>です。移動に失敗した動画があれば、成功した動画はそのままにして、失敗した動画と理由を表示します。</p>
 <p>管理対象が0本のとき、または移動秒数が無効なときは、両方のボタンを無効にします。</p></section>
 
 <section id="shortcuts"><h2>キーボードでは全プレーヤーを操作する</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">キー</th><th scope="col">全プレーヤーへの操作</th></tr></thead><tbody>
-<tr><th scope="row">Space</th><td>全て再生/一時停止を切り替えます。</td></tr>
+<tr><th scope="row">Space</th><td>再生中の動画は一時停止し、一時停止中の動画は再生します。</td></tr>
 <tr><th scope="row">→</th><td>設定した秒数だけ進めます。</td></tr>
 <tr><th scope="row">←</th><td>設定した秒数だけ戻します。</td></tr>
 </tbody></table></div><figcaption>映像やシークバーにフォーカスがあっても、対象はアプリ内で開いている全プレーヤーです。</figcaption></figure>
-<p>アプリのウィンドウがアクティブな間に使えます。数値や検索条件の入力欄、設定用の選択欄を操作している間は、各欄の通常のキー操作を優先します。</p></section>
+<p>アプリのウィンドウがアクティブな間に使えます。入力欄や選択欄にフォーカスがある間は、その欄の通常のキー操作を優先します。ボタンにフォーカスを合わせた状態で、そのボタンを操作するには Enter を使います。</p></section>
 
 <section id="mouse"><h2>マウスでタイルを個別に操作する</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">映像上での操作</th><th scope="col">その動画の動き</th></tr></thead><tbody>
-<tr><th scope="row">ホイールを上へ1目盛り</th><td>設定した移動秒数だけ進めます。</td></tr>
-<tr><th scope="row">ホイールを下へ1目盛り</th><td>設定した移動秒数だけ戻します。</td></tr>
+<tr><th scope="row">ホイールを上へ1目盛り</th><td>「ホイール秒数」に設定した分だけ進めます。</td></tr>
+<tr><th scope="row">ホイールを下へ1目盛り</th><td>「ホイール秒数」に設定した分だけ戻します。</td></tr>
 <tr><th scope="row">左クリック</th><td>再生中なら一時停止し、一時停止中なら再生します。</td></tr>
 </tbody></table></div><figcaption>マウスで操作したタイルの動画だけが変わります。</figcaption></figure>
 <p>この操作は必須です。ホイール操作には、上部バーの「ホイール秒数」を使います。一括操作の「移動秒数」とは別に設定できます。▲と▼で5秒ずつ増減できます。1以上の整数を直接入力することもできます。</p>
-<p>再生位置は先頭と末尾の範囲に収めます。移動前の再生・一時停止状態は維持します。「ホイール秒数」が無効なときは、ホイールで再生位置を動かしません。</p>
+<p>再生位置は先頭と末尾の範囲に収めます。動画の途中に移動したときは、移動前の再生・一時停止状態を維持します。「ホイール秒数」が無効なときは、ホイールで再生位置を動かしません。</p>
 <p>タイル個別の再生・一時停止と秒送り・秒戻しは、マウスで行います。閉じるボタンなどは、それぞれの操作だけを実行します。空き枠には再生操作を行いません。</p></section>
 
 <section id="video-display"><h2>タイルは映像と細いシークバーを中心にする</h2>
 <p>各タイルの大部分を映像に割り当てます。映像は元の縦横比を保ち、画面に収まる最大サイズで表示します。縦横比が枠と異なる場合は余白ができます。</p>
 <p>映像にマウスを置くと、下端に細いシークバーとファイル名・再生時間を、右上に閉じるボタンを重ねます。閉じるボタンにキーボードでフォーカスしたときも表示します。ホバーできない環境では常に表示します。</p>
-<p>シークバーをクリックまたはドラッグすると、その動画だけを指定位置へ移動できます。再生・一時停止の状態はそのままです。</p></section>
+<p>シークバーをクリックまたはドラッグすると、その動画だけを指定位置へ移動できます。動画の途中に移動したときは再生・一時停止の状態を維持します。</p></section>
 
 <section id="view-mode"><h2>画面全体をタイルに使う</h2>
 <p>通常表示では、タイルをアプリのウィンドウ内の表示領域いっぱいに敷き詰めます。横幅と高さには、その領域の実ピクセル数を自動で表示します。ウィンドウのサイズや表示スケールが変わっても、現在の領域に合わせてグリッドと数値を更新します。</p>
@@ -426,17 +426,18 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 
 <section id="fill"><h2>空き枠と未使用の動画を一つずつ対応させる</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">枠の状態</th><th scope="col">「開く」</th><th scope="col">処理</th></tr></thead><tbody>
-<tr><th scope="row">空きがある</th><td>有効</td><td>左上から行ごとに空き枠を確認します。未使用の候補をランダムに割り当てます。</td></tr>
+<tr><th scope="row">空きがある</th><td>設定が有効なら有効</td><td>左上から行ごとに空き枠を確認します。未使用の候補をランダムに割り当てます。</td></tr>
 <tr><th scope="row">起動・配置中</th><td>無効</td><td>動画と枠を先に確保します。同じ枠や動画を二重に割り当てません。</td></tr>
-<tr><th scope="row">全枠が埋まった</th><td>無効</td><td>管理中のウィンドウが閉じられたことを検知したら、対応する枠を空きに戻します。</td></tr>
-<tr><th scope="row">候補不足・起動失敗</th><td>処理後に有効</td><td>成功した枠はそのまま維持します。埋まらなかった枠と理由を表示します。</td></tr>
+<tr><th scope="row">全枠が埋まった</th><td>無効</td><td>タイルの動画を閉じると、その枠が空きます。</td></tr>
+<tr><th scope="row">候補不足・読み込み失敗</th><td>有効な設定で再試行可能</td><td>失敗した候補の枠とファイルの確保を解除します。再生できた動画はそのままにし、埋まらなかった枠と理由を表示します。</td></tr>
 </tbody></table></div><figcaption>候補が足りなくても、開いている動画を再利用せず、空き枠を残します。</figcaption></figure>
+<p>Windows のショートカット（.lnk）だけが入ったフォルダーでも、リンク先の動画を再生します。リンク先が見つからない場合や読み込めない場合は、その候補を除外します。選べる動画が足りなければ、理由を表示して空き枠を残します。</p>
 <p>動画の同一性は、ショートカットのリンク先を解決した後の正規化されたファイルパスで判定します。Windows ではパスの大文字と小文字を区別しません。同じパスを開いている間は選び直しません。閉じた動画は次回の候補に戻ります。別パスに複製されたファイルは別候補として扱います。</p>
-<p>ウィンドウを移動・最小化しても、開いている間は元の枠を使用中として扱います。新規起動と補完の対象はこのアプリが管理する枠です。管理中または起動中の枠がある間は行数と列数を固定します。ウィンドウのサイズ変更では、同じ配置のまま各枠が伸縮します。</p></section>
+<p>アプリのウィンドウを移動・最小化しても、開いている動画は元の枠を使用します。読み込み中または使用中の枠がある間は行数と列数を固定します。ウィンドウのサイズ変更では、同じ配置のまま各枠が伸縮します。</p></section>
 
 <section id="settings"><h2>設定は次回も使える</h2>
 <div class="ve-table"><table><thead><tr><th scope="col">設定</th><th scope="col">初期値</th><th scope="col">使い方</th></tr></thead><tbody>
-<tr><th scope="row">動画フォルダー・名前の絞り込み</th><td>空欄</td><td>直下の動画を対象にします。名前は正規表現で絞れます。対応拡張子は .mp4、.mkv、.avi、.mov、.lnk です。</td></tr>
+<tr><th scope="row">動画フォルダー・名前の絞り込み</th><td>空欄</td><td>直下のファイルを対象にします。正規表現はファイル名の一部に一致し、既定では大文字と小文字を区別します。ショートカットではリンク元のファイル名を使います。対象の拡張子は .mp4、.mkv、.avi、.mov、.lnk です。</td></tr>
 <tr><th scope="row">横幅・高さ</th><td>現在の表示領域から自動取得</td><td>タイル全体の大きさを実ピクセル数で表示します。読み取り専用です。</td></tr>
 <tr><th scope="row">分割数</th><td>4列 × 4行</td><td>全枠を閉じると変更できます。各値は正の整数です。</td></tr>
 <tr><th scope="row">開始位置</th><td>ランダム、0分</td><td>ランダム以外のモードでは分数を入力します。</td></tr>
@@ -445,11 +446,11 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 </tbody></table></div>
 <p>動画フォルダー、名前の絞り込み、列数、行数、開始モード、分数、移動秒数、ホイール秒数を端末内に保存し、次回起動時に復元します。設定を有効な値に変更すると保存します。絞り込みは入力を確定したときに保存します。横幅と高さはそのときの表示領域から読み取ります。</p>
 <p>無効な入力は前回の有効値を上書きしません。古い設定に新項目がなければ、初期値を補います。前回開いていた動画やその再生位置は復元しません。</p>
-<p>既存の「全て再生/一時停止」と「全て終了」は、別途起動した MPC-BE にも作用します。「全て終了」はタスクバーの自動非表示を解除します。新しい秒送り・秒戻しは、このアプリの管理対象に限ります。</p>
-<p>動作環境は Windows と MPC-BE x64 です。Python から動かす場合は Tkinter、psutil、pywin32 が必要です。動画の長さは FFmpeg の <code>ffprobe</code> で取得します。</p></section>
+<p>現行版では、「全て再生/一時停止」と「全て終了」は別途起動した MPC-BE にも作用します。新しい秒送り・秒戻しとキーボードショートカットは、アプリ内のタイルを操作します。Qt版の一括ボタンから外部の MPC-BE を操作する方法は、<a href="ヒアリング.html#external">仕様確認項目</a>です。</p>
+<p>新しいWindows版は Python、PySide6、Qt Quick、Qt Multimedia（FFmpeg）を第一候補とし、1つのアプリウィンドウ内で動画を再生します。現行版の Tkinter と MPC-BE は、既存機能の比較対象です。新しい再生方式の対応形式と同時再生性能は、実機で検証します。</p></section>
 
 <section id="filter-history"><h2>ファイル名の絞り込みを履歴やプリセットから入力する</h2>
-<p>入力欄で Enter を押すか、「開く」で使った有効な正規表現を端末内に保存します。履歴は新しい順に並べ、同じ式を使い直すと先頭に移します。アプリ側で件数の上限は設けません。現行の設定に有効な式が残っていれば、移行時に履歴に取り込みます。</p>
+<p>入力欄で Enter を押すか、「開く」で使った有効な正規表現を端末内に保存します。履歴は新しい順に並べ、同じ式を使い直すと先頭に移します。アプリ側で件数の上限は設けません。Qt版は現行の Python 正規表現を引き継ぎ、有効な保存済みの式を移行時に履歴へ取り込みます。操作モックはブラウザーの JavaScript 正規表現を使います。</p>
 <p>履歴やプリセットを選ぶと入力欄に式が入ります。内容は編集できます。「開く」を押すと、そのとき入力されている式を新しく開く動画の選択に使います。空欄や構文が無効な式は履歴に追加しません。</p>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">プリセット</th><th scope="col">入力される正規表現</th><th scope="col">一致するファイル名</th></tr></thead><tbody>
 <tr><th scope="row">#</th><td><code>#</code></td><td>文字として <code>#</code> を含みます。</td></tr>
@@ -466,6 +467,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <p>片方のシークバーをドラッグしても、他の動画の位置や再生状態が変わらないことを確認します。縦長と横長の動画で、映像全体が枠内に収まることも確認します。</p>
 <p>操作バーや設定を開閉しても、全てのタイルの位置と大きさが変わらないことを確認します。</p>
 <p>ウィンドウをリサイズし、格子の外枠と横幅・高さの表示が同時に更新されることを確認します。3840 × 2160 px のディスプレイで全画面に切り替え、Windowsの表示スケールを変えても同じ実ピクセル数が表示されることを確認します。</p>
+<p>.lnk だけのフォルダーを使い、リンク元の名前で絞り込めることと、リンク先の動画を再生できることを確認します。</p>
 <p>現行の起点は <a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py">video_play.py</a> です。新機能はこの仕様書で定義しています。</p></section>
 </main><script data-ve-kit>
 // Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
