@@ -487,8 +487,8 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 </tbody></table></div>
 <p>動画フォルダー、名前の絞り込み、列数、行数、開始モード、分数、移動秒数、ホイール秒数、シークバー表示、上部バーの常時表示を端末内に保存し、次回起動時に復元します。設定を有効な値に変更すると保存します。絞り込みは入力を確定したときに保存します。横幅と高さはそのときの表示領域から読み取ります。</p>
 <p>無効な入力は前回の有効値を上書きしません。古い設定に新項目がなければ、初期値を補います。前回開いていた動画やその再生位置は復元しません。</p>
-<p>Qt版の「移動」「全て再生／一時停止」「全て終了」「秒送り」「秒戻し」は、アプリ内のプレーヤーにだけ作用します。キーボードショートカットも同じ範囲です。別に起動した MPC-BE は操作対象から外れます。</p>
-<p>新しいWindows版は Python、PySide6、Qt Quick、Qt Multimedia（FFmpeg）を第一候補とし、1つのアプリウィンドウ内で動画を再生します。現行版の Tkinter と MPC-BE は、既存機能の比較対象です。新しい再生方式の対応形式と同時再生性能は、実機で検証します。</p></section>
+<p>「移動」「全て再生／一時停止」「全て終了」「秒送り」「秒戻し」とキーボードショートカットは、アプリ内のプレーヤーにだけ作用します。</p>
+<p>Windows版は Python、PySide6、Qt Quick、Qt Multimedia（FFmpeg）を使い、1つのアプリウィンドウ内で動画を再生します。対応形式と同時再生性能は実機で検証します。</p></section>
 
 <section id="filter-history"><h2>ファイル名の絞り込みを履歴やプリセットから入力する</h2>
 <p>入力欄で Enter を押すか、「開く」で使った有効な正規表現を端末内に保存します。履歴は新しい順に並べ、同じ式を使い直すと先頭に移します。アプリ側で件数の上限は設けません。Qt版は現行の Python 正規表現を引き継ぎ、有効な保存済みの式を移行時に履歴へ取り込みます。操作モックはブラウザーの JavaScript 正規表現を使います。</p>
@@ -524,8 +524,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <p>全画面で「全て終了」を押し、全てのタイルが空き、通常表示とタスクバーの表示が戻ることを確認します。「全画面を終了」だけを押した場合は、再生状態とWindowsの元の設定が維持されることを確認します。</p>
 <p>.lnk だけのフォルダーを使い、リンク元の名前で絞り込めることと、リンク先の動画を再生できることを確認します。</p>
 <p>再生中、一時停止中、終了済みの枠を混在させます。一括操作で全て一時停止した後、もう一度押すと全て再生され、終了済みの枠だけ先頭に戻ることを確認します。</p>
-<p>普段使う動画で4本と16本の同時再生を実機で確認します。全動画の音声が出ることと、外部の MPC-BE に一括操作が影響しないことも確認します。Qt版での確認は実装後に行います。</p>
-<p>現行の起点は <a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py">video_play.py</a> です。新機能はこの仕様書で定義しています。</p></section>
+<p>普段使う動画で4本と16本の同時再生を実機で確認します。全動画の音声が出ることと、別のアプリで再生中の動画が一括操作の影響を受けないことも確認します。</p></section>
 </main><script data-ve-kit>
 // Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
 // to the agent. Kit pages turn on page replies with veReply.page(); plan.js builds its own response on the same parts.

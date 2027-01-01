@@ -374,7 +374,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <tbody>
 <tr><th scope="row"><a href="#ending">H-01 再生終了後の枠</a></th><td>最終フレームを保持し、再生操作で先頭に戻る</td><td id="state-ending">確定</td></tr>
 <tr><th scope="row"><a href="#audio">H-02 同時再生時の音声</a></th><td>すべての動画の音を出す</td><td id="state-audio">確定</td></tr>
-<tr><th scope="row"><a href="#external">H-03 外部 MPC-BE の互換操作</a></th><td>アプリ内のプレーヤーだけ操作する</td><td id="state-external">確定</td></tr>
+<tr><th scope="row"><a href="#external">H-03 一括操作の対象範囲</a></th><td>アプリ内のプレーヤーだけ操作する</td><td id="state-external">確定</td></tr>
 <tr><th scope="row"><a href="#mixed">H-04 一括再生／一時停止</a></th><td>1本でも再生中なら全て一時停止し、全て停止中なら全て再生する</td><td id="state-mixed">確定</td></tr>
 <tr><th scope="row"><a href="#performance">H-05 同時再生の合格条件</a></th><td>普段の素材で4本と16本の両方を確認する</td><td id="state-performance">確定</td></tr>
 </tbody></table></div>
@@ -394,20 +394,20 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <label>補足<textarea name="audio-note" placeholder="例：起動直後は無音で、音声を出すタイルは自分で選ぶ"></textarea></label>
 </section>
 <section id="external">
-<h2>H-03 別に開いた MPC-BE も一括操作しますか？</h2>
-<p>現行版のボタンは、別に開いている MPC-BE にも作用します。特に「全て終了」は、外部プレーヤーも強制終了します。Qt版での互換操作の扱いを決めます。</p>
+<h2>H-03 一括操作の対象はどこまでですか？</h2>
+<p>「全て終了」や一括再生・一時停止の対象範囲を決めます。</p>
 <p class="decision">アプリ内のプレーヤーだけ操作する</p>
-<label>補足<textarea name="external-note" placeholder="例：外部 MPC-BE の終了は、別のボタンで明示的に操作する"></textarea></label>
+<label>補足<textarea name="external-note" placeholder="例：別のアプリの再生状態には影響しない"></textarea></label>
 </section>
 <section id="mixed">
 <h2>H-04 再生中と一時停止中が混在したときにどう切り替えますか？</h2>
-<p>現行動作では、再生中の動画は一時停止し、一時停止中の動画は再生します。状態をそろえる方式では、一括操作で全動画を止められます。</p>
+<p>再生状態が混在しているときの一括操作を決めます。</p>
 <p class="decision">1本でも再生中なら全て一時停止し、全て停止中なら全て再生する</p>
 <label>補足<textarea name="mixed-note" placeholder="例：バーのボタンと Space は同じ動作にする"></textarea></label>
 </section>
 <section id="performance">
 <h2>H-05 どの素材と本数で同時再生を確認しますか？</h2>
-<p>同じ16枠でも、動画の解像度や形式で負荷が変わります。対象素材と必須本数を決めると、Qt版を現行版と同じ条件で比較できます。</p>
+<p>同じ16枠でも、動画の解像度や形式で負荷が変わります。対象素材と本数をそろえて測定します。</p>
 <p class="decision">普段の素材で4本と16本の両方を確認する</p>
 <label>補足<textarea name="performance-note" placeholder="例：16本、1080pを中心に4Kを数本。シーク操作中のコマ落ちも確認"></textarea></label>
 </section>

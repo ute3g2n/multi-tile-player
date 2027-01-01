@@ -1,10 +1,20 @@
 # Multi-Tile Player
 
-Windows 上で複数の動画をひとつのウィンドウに並べるツールです。フォルダーから動画をランダムに選び、必要に応じてファイル名を正規表現で絞り込めます。
+Windowsで複数の動画を1つのウィンドウに並べて再生するアプリです。動画フォルダーから候補をランダムに選び、ファイル名を正規表現で絞り込めます。フォルダー内の動画ファイル（`.mp4`、`.mkv`、`.avi`、`.mov`）とWindowsショートカット（`.lnk`）を候補にできます。
 
-## Qt版の起動と設定
+## 使い方
 
-Windows x64 と Python 3.12 を使用します。リポジトリのルートで実行してください。
+ビルド済みの `dist\MultiTilePlayer` フォルダーがある場合は、中の `MultiTilePlayer.exe` を起動します。配布や移動にはフォルダー全体を使います。
+
+1. 画面上端にカーソルを置いて操作バーを表示し、「設定」で動画フォルダーと列数・行数を指定します。初期表示は4列×4行です。
+2. 開始モードを選び、「開く」を押します。選ばれた動画は指定位置で一時停止します。「開く」のメニューから不足分の補完や全枠の開き直しも選べます。
+3. 各タイルはクリックで再生・一時停止、ホイールまたはシークバーで位置を調整できます。操作バーでは全動画の再生・一時停止、秒送り・秒戻し、指定開始位置への移動を一括で行えます。
+
+設定は `%LOCALAPPDATA%\MultiTilePlayer\settings.json` に保存されます。テストなどで保存先を分ける場合は、起動時に `--settings` でファイルを指定できます。
+
+## ソースから起動
+
+Windows x64 と Python 3.12 を使用します。リポジトリのルートで実行します。
 
 ```powershell
 python -m venv .venv
@@ -12,38 +22,27 @@ python -m venv .venv
 .venv\Scripts\python.exe -m multi_tile_player
 ```
 
-初回は空の4列×4行を表示します。「設定」で変更した有効な値は、`%LOCALAPPDATA%\MultiTilePlayer\settings.json` に保存されます。旧版の設定を使う場合は、旧版の作業フォルダーから起動するか、`--legacy-settings` で旧 `config.json` を指定します。移行は Qt 版の保存先にまだファイルがないときに行います。試験などで保存先を分ける場合は `--settings` を指定してください。この指定で旧設定も移行するときは `--legacy-settings` を併用します。
+## Windows x64 配布版のビルド
 
-テスト環境は `requirements-dev.txt` でセットアップします。`python -m pytest` は設定とQMLの回帰テスト、`python -m pytest -m desktop` は Windows の対話デスクトップでの起動テストを実行します。QMLの `objectName` は操作の役割を表す固定名、タイルは左上からの行順で `tile_0` から付けます。アイコンを使うボタンには、操作名の `Accessible.name` を指定します。
-
-## Windows x64 配布フォルダーのビルド
-
-Windows x64、CPython 3.12.13 x64、および PowerShell を使います。以下の `python` にはその CPython を指定してください。リポジトリのルートで、PyInstaller 6.16.0 とフック 2025.9 を使ってビルドします。PyInstaller のフォルダー構成は既存の Windows ビルドと同じツールで生成でき、Nuitka 向けの C コンパイラー環境の追加が不要です。
+CPython 3.12.13 x64 と PowerShell を使用します。依存バージョンは `requirements-build.txt` で固定しています。
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-build.txt
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --workpath build/qt MultiTilePlayer.spec
-Get-FileHash dist\MultiTilePlayer\MultiTilePlayer.exe -Algorithm SHA256
 ```
 
-`dist\MultiTilePlayer` フォルダー全体が配布物です。`MultiTilePlayer.exe` を起動します。同じフォルダーに付属する `_internal` には Python ランタイム、Qt DLL、QML、Windows プラットフォームとマルチメディアのプラグイン、FFmpeg DLL が入ります。設定は通常どおりユーザーごとの保存先を使います。実行環境には Python や FFmpeg CLI のインストールは不要です。
+配布フォルダーの `_internal` に Python・Qt・FFmpeg のランタイムが入っています。再生には別途 Python や FFmpeg CLI を用意する必要はありません。「移動」でキーフレームを使った補正を行う場合は、PATH にある `ffprobe` を利用できます。
 
-配布形を検証するときは、ビルド後に同じ仮想環境へ `requirements-dev.txt` を追加し、Windows の対話デスクトップで `.venv\Scripts\python.exe -m pytest -m packaged` を実行します。検証時は自作動画を生成するために FFmpeg CLI を使います。
+## テスト
 
-## 旧版のセットアップ
+```powershell
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest
+.venv\Scripts\python.exe -m pytest -m desktop
+.venv\Scripts\python.exe -m pytest -m packaged
+```
 
-1. Windows に Python（Tkinter 付き）と MPC-BE x64 をインストールします。MPC-BE の実行ファイルが `C:\Program Files\MPC-BE x64\mpc-be64.exe` 以外にある場合は、`video_play.py` の `MPC_BE_PATH` を変更してください。
-2. ランダムな位置から再生するには、FFmpeg に含まれる `ffprobe` を `PATH` に追加します。
-3. リポジトリのフォルダーで次のコマンドを実行します。
+実機テストと配布版テストは Windows の対話デスクトップで実行します。自作テスト動画の生成には FFmpeg CLI を使います。配布版テストはexeをビルドしてから実行します。
 
-   ```powershell
-   python -m pip install psutil pywin32
-   python video_play.py
-   ```
-
-## 旧版の使い方
-
-動画フォルダー、画面の解像度、列数と行数を指定し、「実行 (Launch)」をクリックします。対応する拡張子は `.mp4`、`.mkv`、`.avi`、`.mov`、`.lnk` です。
-
-「全て再生/一時停止」と「全て終了 (Clean)」は、このツールで起動したものを含む、実行中のすべての MPC-BE インスタンスに作用します。「全て終了 (Clean)」を実行すると、タスクバーの自動非表示も解除されます。
+[製品仕様](docs/multi-tile-player.html) · [実装・テスト計画](docs/implementation-test-plan.html)

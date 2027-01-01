@@ -2,19 +2,6 @@
 
 基準コミットは `be385c9`。開始時の `main` は `origin/main` を追跡し、作業ツリーに Git 管理下の変更はなかった。製品仕様は [確定仕様](multi-tile-player.html) と [ヒアリング H-01〜H-05](ヒアリング.html) に従う。[操作モック](multi-tile-player-mock.html) は操作経路の確認に使う。モック内のファイル名、動画長、画面サイズ、JavaScript の正規表現やホイールの近似値は試験の期待値から除く。[実装・テスト計画](implementation-test-plan.html#step-0)
 
-## 旧版の調査結果
-
-| 対象 | 旧版で確認した挙動 | Qt版の試験 |
-| --- | --- | --- |
-| 起動と配布 | Windows で `python video_play.py`。README の実行要件は Tkinter 付きの Python、`psutil`、`pywin32`、MPC-BE x64。コントローラーが MPC-BE を `/new /open /start` で起動し、別ウィンドウを Win32 API で行順に配置する。`video_play.spec` は PyInstaller のウィンドウアプリ `video_play.exe` を定義し、管理者権限を要求する。再生位置の算出には PATH 上の `ffprobe` を使い、長さが30分以下か不明なら先頭。 | QT-01、PLAY-01、PKG-01 |
-| 設定 | 作業ディレクトリの `config.json` を起動時に読み、「実行」を押すと入力検証より先に保存する。項目は `video_folder`、`screen_width`、`screen_height`、`cols`、`rows`、`filter_text`。画面サイズは手入力の4096×2160、分割は文字列の4×4が初期値。 | CFG-01〜CFG-03、WIN-01 |
-| 候補と絞り込み | 直下の項目名に Python の `re.compile(...).search(...)` を実行し、末尾が `.mp4/.mkv/.avi/.mov/.lnk` の項目を拡張子の大文字小文字を問わず抽出する。空式は全件一致し、不正な式はエラー。同じ拡張子のディレクトリを除外する判定や履歴はない。 | SRC-01、FILTER-01、FILTER-02 |
-| `.lnk` と割り当て | 列挙項目を `random.sample` で選んだ後に `WScript.Shell` の `TargetPath` を読む。例外時は `.lnk` 自体のパスを返す。リンク先の正規化・重複排除や使用中の枠の追跡はない。 | SRC-02、SRC-03、GRID-01〜GRID-03 |
-| 一括操作 | `mpc-be64.exe` と `mpc-be.exe` をプロセス名で探す。一括再生／一時停止は該当 PID の表示ウィンドウ中央にクリックを送り、「全て終了」は該当プロセスを強制終了する。 | INPUT-04、WIN-03、WIN-04 |
-| タスクバー | 「実行」はフォルダーの存在確認後、行列や正規表現の検証前に自動非表示を有効にする。「全て終了」は MPC-BE の探索前に `SHAppBarMessage(ABM_SETSTATE)` で自動非表示を解除する。フラグの読み返しや表示の確認はない。 | WIN-02、WIN-03 |
-
-旧版の確認はソースと README の読解で行った。[video_play.py](../video_play.py) · [video_play.spec](../video_play.spec) · [README.md](../README.md)
-
 ## 実行環境と確認結果
 
 | 項目 | Step 0 で確認した内容 |
@@ -25,7 +12,7 @@
 | Qt Multimedia と FFmpeg | `QT_MEDIA_BACKEND=ffmpeg` を指定し、Qt 6.9.3 で3秒の自作 H.264/MP4を再生した。Windows の QPA と D3D11 を用いた描画試験1件が通過した。受信した有効フレームは90枚。自然終了後に中央の青と上部の黒帯を描画結果から確認し、`clearOutput()` で黒に戻ることを確認した。`offscreen` 実行ではフレームを受信したが画面取得は黒だった。Windows QPA ではウィンドウ表示時に pytest の faulthandler が COM 例外 `0x8001010d` を出力した後、試験は終了コード0で完了した。 |
 | 素材生成 | PATH 上の FFmpeg / ffprobe で H.264 の生成・確認が可能だった。生成用の CLI と、Qt の Windows wheel にある FFmpeg メディアプラグインは別に扱う。 |
 
-終了保持に必要な `VideoOutput.endOfStreamPolicy`、`KeepLastFrame`、`clearOutput()` の下限は Qt 6.9。受信側の `QVideoSink` の現在フレームは自然終了時に無効になる場合があるため、保持の合否は描画結果で判定する。Windows のタスクバー、DPI、MPC-BE 非干渉、音声の実出力、実素材、配布 exe は下表の後続 Step で検証する。[Qt VideoOutput](https://doc.qt.io/qt-6/qml-qtmultimedia-videooutput.html) · [PySide6 6.9.3](https://pypi.org/project/PySide6/6.9.3/) · [Qt Quick Test](https://doc.qt.io/qtforpython-6/PySide6/QtQuickTest/index.html) · [QML TestCase](https://doc.qt.io/qt-6/qml-qttest-testcase.html) · [Qt Test for Python](https://doc.qt.io/qtforpython-6/PySide6/QtTest/index.html) · [Qt Multimedia のバックエンド](https://doc.qt.io/qt-6/qtmultimedia-index.html#changing-backends)
+終了保持に必要な `VideoOutput.endOfStreamPolicy`、`KeepLastFrame`、`clearOutput()` の下限は Qt 6.9。受信側の `QVideoSink` の現在フレームは自然終了時に無効になる場合があるため、保持の合否は描画結果で判定する。Windows のタスクバー、DPI、別のアプリへの非干渉、音声の実出力、実素材、配布 exe は下表の後続 Step で検証する。[Qt VideoOutput](https://doc.qt.io/qt-6/qml-qtmultimedia-videooutput.html) · [PySide6 6.9.3](https://pypi.org/project/PySide6/6.9.3/) · [Qt Quick Test](https://doc.qt.io/qtforpython-6/PySide6/QtQuickTest/index.html) · [QML TestCase](https://doc.qt.io/qt-6/qml-qttest-testcase.html) · [Qt Test for Python](https://doc.qt.io/qtforpython-6/PySide6/QtTest/index.html) · [Qt Multimedia のバックエンド](https://doc.qt.io/qt-6/qtmultimedia-index.html#changing-backends)
 
 ## テスト種別と起動条件
 
@@ -92,7 +79,7 @@ ffmpeg -hide_banner -loglevel error `
 | WIN-01 表示領域と解像度 | `qml` / `desktop` | リサイズ、全画面、スケール変更、利用可能なら別画面。4K画面で150% | 読み取り専用の実ピクセル値が更新される。3840×2160画面の全画面では 3840×2160 と表示 | 6 |
 | WIN-02 全画面と解除 | `desktop` | タスクバー自動非表示オン／オフから全画面へ、再生中に「全画面を終了」 | 現在の画面全体を使い、全画面中はタスクバーが隠れる。解除で通常表示に戻り、再生状態とWindowsの元の設定を維持 | 6 |
 | WIN-03 全て終了 | `unit` / `desktop` | 通常／全画面、使用中／空、タスクバー自動非表示と変更失敗 | アプリ内プレーヤーを解放し、必要なら全画面を解除してアプリは残る。タスクバーの表示と自動非表示フラグ解除を確認。失敗時も解放し理由を表示 | 4、6 |
-| WIN-04 外部MPC-BEへの非干渉（H-03） | `desktop` | 別起動した MPC-BE を再生中または一時停止にして、Qt版で一括再生・シーク・全て終了 | 外部のウィンドウ、プロセス、再生状態と再生位置の自然な進行を維持。通知・終了がQt版の管理対象内に収まる | 6、[7](implementation-test-plan.html#step-7)、[8](implementation-test-plan.html#step-8) |
+| WIN-04 別の再生アプリへの非干渉（H-03） | `desktop` | 別のアプリを再生中または一時停止にして、Multi-Tile Player で一括再生・シーク・全て終了 | 別のアプリのウィンドウ、プロセス、再生状態と再生位置の自然な進行を維持 | 6、[7](implementation-test-plan.html#step-7)、[8](implementation-test-plan.html#step-8) |
 | REAL-01 実ショートカットと直接再生 | `real_media` | 指定フォルダー直下の各 `.lnk` と一意の元動画を直接参照 | 有効な各リンク経由・各元動画で描画と位置の進行を確認。リンク元名の絞り込みと同一元動画の重複防止を確認する。壊れたリンク、アクセス不可、再生不能、未確認の内訳を記録 | 7 |
 | REAL-02 4本／16本受け入れ（H-05） | `real_media` / `packaged` | 指定実素材を2×2と4×4で下記の手順に従って操作 | 両ケースで主要操作・描画・音声・補完・終了・タスクバーを確認し、測定結果を保存 | 7、8 |
 | PKG-01 配布exe | `packaged` | 配布フォルダーのexe、自作動画、旧設定、日本語のパス、Step 7 の実素材 | 配布形で単一ウィンドウ、QML・Windows・メディアプラグイン、初回描画、設定移行と保存、実素材の再生を確認 | 8 |
