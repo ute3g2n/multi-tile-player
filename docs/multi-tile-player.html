@@ -360,7 +360,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
     <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
   </defs>
 </svg>
-<nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#mouse">マウス操作</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
+<nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#mouse">マウス操作</a><a href="#view-mode">全画面表示</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
 <main>
 <header id="overview"><h1>Multi-Tile Player 仕様書</h1><p class="lead">開始位置を指定して動画を並べ、複数の再生位置をまとめて動かせます。</p><p>変更後の仕様案です。<a href="multi-tile-player-mock.html">操作できるUIモックを開く</a></p></header>
 <figure><div class="states">
@@ -403,8 +403,13 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 
 <section id="video-display"><h2>タイルは映像と細いシークバーを中心にする</h2>
 <p>各タイルの大部分を映像に割り当てます。映像は元の縦横比を保ち、画面に収まる最大サイズで表示します。縦横比が枠と異なる場合は余白ができます。</p>
-<p>下端に細いシークバーを置きます。クリックやドラッグで、その動画だけを指定位置へ移動できます。ファイル名と再生時間は下端の小さな一行にまとめます。シークバーを操作しても再生・一時停止は切り替わりません。</p>
-<p>閉じるボタンは映像の右上に重ね、マウスを置いたときやキーボードでフォーカスしたときに表示します。ホバーできない入力環境では常に表示します。一括操作はタイルの外に置きます。</p></section>
+<p>映像にマウスを置くと、下端に細いシークバーとファイル名・再生時間を、右上に閉じるボタンを重ねます。キーボードでフォーカスしたときや、ホバーできない入力環境でも操作できます。</p>
+<p>シークバーをクリックまたはドラッグすると、その動画だけを指定位置へ移動できます。再生・一時停止の状態はそのままです。</p></section>
+
+<section id="view-mode"><h2>画面全体をタイルに使う</h2>
+<p>通常表示では、タイルをアプリの表示領域いっぱいに敷き詰めます。全画面表示では、ウィンドウ枠の領域もタイルに使います。グリッドの行と列は表示領域を均等に分け、映像はそれぞれの枠に収めます。</p>
+<p>画面上端にマウスを置くと、共通の操作バーが上から現れます。バーには実行、一括再生・停止、秒送り・秒戻し、設定、全画面切り替えを置きます。カーソルが離れると、設定やキーボード操作をしていない場合は自動で隠れます。</p>
+<p>操作バーも設定パネルも映像の上に重ねます。開閉してもタイルの位置とサイズは変わりません。キーボードでフォーカスしたときもバーを表示します。タッチ環境では上端の「操作バー」ボタンで開閉できます。</p></section>
 
 <section id="fill"><h2>空き枠と未使用の動画を一つずつ対応させる</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">枠の状態</th><th scope="col">「実行」</th><th scope="col">処理</th></tr></thead><tbody>
@@ -431,6 +436,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <ul><li>異なる長さの動画を3つ開き、先頭基準と末尾基準の開始位置が動画ごとに決まる。</li><li>再生中と一時停止中の動画が混在していても、全対象が同じ設定秒数だけ移動する。</li><li>4枠を埋めた後に2枠を閉じると、「実行」でその2枠だけが埋まる。</li><li>同じ動画へのショートカットが複数あっても、管理中のプレーヤー間で重複しない。</li><li>候補不足や起動失敗があっても、成功した枠が残り、空き枠を再試行できる。</li></ul>
 <p>マウス操作の確認では、2本以上を開きます。片方の映像上でホイールと左クリックを操作し、対象だけの再生位置と状態が変わることを確認します。</p>
 <p>片方のシークバーをドラッグしても、他の動画の位置や再生状態が変わらないことを確認します。縦長と横長の動画で、映像全体が枠内に収まることも確認します。</p>
+<p>操作バーや設定を開閉しても、全てのタイルの位置と大きさが変わらないことを確認します。</p>
 <p>現行の起点は <a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py">video_play.py</a> です。新機能はこの仕様書で定義しています。</p></section>
 </main><script data-ve-kit>
 // Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply

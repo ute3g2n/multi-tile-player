@@ -5,24 +5,194 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Multi-Tile Player｜UIモック</title>
 <style>
-:root{color-scheme:dark;--bg:#101219;--panel:#181b25;--card:#202430;--edge:#343a4c;--ink:#f6f7fc;--quiet:#aeb6cd;--accent:#d5f895;--focus:#d5f895;font-family:"Yu Gothic UI",Meiryo,sans-serif}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.5}button,input,select{font:inherit}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45}a{color:var(--quiet);text-underline-offset:.25em}h1,h2,h3,p{margin:0}h2{font-size:1rem}h3{font-size:.85rem}button,input,select{border-radius:9px}button{min-height:40px} .topbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:18px clamp(18px,4vw,58px);border-bottom:1px solid var(--edge)}.brand{display:flex;align-items:center;gap:12px}.mark{display:grid;grid-template-columns:repeat(2,6px);gap:3px;padding:9px;border-radius:10px;background:var(--accent)}.mark i{height:6px;background:#1a2814;border-radius:1px}.brand h1{font-size:1.05rem;letter-spacing:.01em}.topbar a{font-size:.78rem}.intro{max-width:1500px;margin:auto;padding:32px clamp(18px,4vw,58px) 0}.intro h2{font-size:clamp(1.7rem,3vw,2.6rem);letter-spacing:-.04em}.intro p{margin-top:4px;color:var(--quiet);font-size:.85rem}
-.workspace{max-width:1500px;margin:auto;display:grid;grid-template-columns:minmax(250px,315px) minmax(0,1fr);gap:24px;padding:22px clamp(18px,4vw,58px) 44px;align-items:start}.settings,.viewer{min-width:0;background:var(--panel);border:1px solid var(--edge);border-radius:18px}.settings h2,.viewer-head{padding:17px 18px;border-bottom:1px solid var(--edge)}.settings section,.actions{padding:16px 18px}.settings section + section,.actions{border-top:1px solid var(--edge)}.settings section h3{margin-bottom:12px}.field{display:grid;gap:5px;margin-top:8px;color:var(--quiet);font-size:.78rem;min-width:0}input,select{min-width:0;width:100%;min-height:39px;border:1px solid var(--edge);color:var(--ink);background:#12151e;padding:7px 9px}input:disabled{opacity:.5}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.hint{font-size:.74rem;color:var(--quiet);margin-top:8px}.primary,.secondary,.dismiss{border:1px solid var(--edge);color:var(--ink);background:#242937;padding:0 13px;font-weight:650}.primary{width:100%;color:#1a2814;background:var(--accent);border-color:transparent}.primary:hover:enabled{background:#e3ffb2}.secondary:hover:enabled,.dismiss:hover{background:#384156}.primary:disabled{background:#a3b090}.skip{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}.viewer-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.viewer-head p{color:var(--quiet);font-size:.77rem;margin-top:4px}.count{white-space:nowrap;font-size:.8rem;border:1px solid var(--edge);border-radius:20px;padding:5px 10px;color:var(--accent);font-variant-numeric:tabular-nums}.tiles{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:12px;padding:14px}.tile{border-radius:12px;border:1px solid var(--edge);background:var(--card);min-width:0;overflow:hidden}.visual{display:grid;position:relative;min-height:96px;aspect-ratio:2.25;place-items:center;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 73% 16%,var(--glow),transparent 60%),linear-gradient(155deg,var(--scene),#10131f 76%)}.visual::before,.visual::after{content:"";position:absolute;z-index:-1;inset:29% -15% -60%;border:1px solid rgba(255,255,255,.27);border-radius:50%;transform:rotate(-17deg);box-shadow:0 0 0 15px rgba(255,255,255,.04),0 0 0 32px rgba(255,255,255,.04),0 0 0 54px rgba(255,255,255,.04)}.visual::after{inset:48% -22% -95%;transform:rotate(12deg)}.clip-title{font-size:clamp(1.05rem,3vw,2.2rem);font-weight:750;letter-spacing:.03em;text-shadow:0 2px 12px #000;max-width:85%;overflow-wrap:anywhere}.dismiss{position:absolute;top:7px;right:7px;min-height:32px;width:32px;padding:0;line-height:1;font-size:1.15rem;background:#111522db}.tile-info{padding:9px 10px;display:grid;gap:5px;min-width:0}.filename{font-size:.78rem;overflow-wrap:anywhere}.time-row{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;color:var(--quiet);font-size:.72rem;font-variant-numeric:tabular-nums}.empty{min-height:157px;border-style:dashed;background:#131620;display:grid;place-content:center;gap:4px;text-align:center;padding:8px}.empty strong{font-size:.85rem}.empty small{color:var(--quiet);font-size:.72rem}.viewer-foot{border-top:1px solid var(--edge);padding:13px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.viewer-foot p{font-size:.78rem;color:var(--quiet);flex:1;min-width:180px}.viewer-foot div{display:flex;gap:8px}.error{color:#ffaeaa!important}
-@media(max-width:810px){.workspace{grid-template-columns:1fr}.viewer{grid-row:1}.visual{min-height:110px}.viewer-foot p{flex-basis:100%}}@media(max-width:450px){.brand h1{font-size:.9rem}.topbar{padding-inline:14px}.tiles{gap:6px;padding:8px}.clip-title{font-size:1rem}.tile-info{padding:6px}.dismiss{top:5px;right:4px}}
-.transport{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--edge);flex-wrap:wrap}.transport .field{width:84px;margin:0}.transport .skip{margin:0}.transport .actions{border:0;padding:0;margin-left:auto;flex:0 1 190px}.transport .hint{margin-top:4px}.transport-controls{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.transport .primary{min-width:100px}.viewer-foot{scroll-margin-block:8px}
-@media(max-width:450px){.transport .actions{flex-basis:100%;margin-left:0}.transport-controls{width:100%}.transport-controls .skip{flex:1}}
-.play-surface{position:absolute;inset:0;border:0;color:inherit;background:transparent}.play-surface:hover{background:#ffffff0a}.play-surface:focus-visible{outline-offset:-4px}.dismiss{z-index:1}
-.tiles{gap:6px;padding:7px}.tile{border-radius:5px;background:#11151e}.visual{aspect-ratio:16/9}.clip-title{opacity:.7;font-size:clamp(.85rem,1.6vw,1.35rem);font-weight:600}.tile-info{padding:0 7px 3px;gap:0}.time-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;line-height:1.25}.filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit}.seek{--played:0%;appearance:none;min-height:14px;height:14px;margin:0;padding:0;border:0;background:transparent;cursor:pointer;border-radius:0}.seek::-webkit-slider-runnable-track{height:2px;background:linear-gradient(to right,var(--accent) var(--played),#555d72 var(--played))}.seek::-webkit-slider-thumb{appearance:none;width:10px;height:10px;margin-top:-4px;border-radius:50%;background:var(--accent);opacity:0}.seek::-moz-range-track{height:2px;background:#555d72}.seek::-moz-range-progress{height:2px;background:var(--accent)}.seek::-moz-range-thumb{width:10px;height:10px;border:0;border-radius:50%;background:var(--accent);opacity:0}.seek:hover::-webkit-slider-thumb,.seek:focus-visible::-webkit-slider-thumb{opacity:1}.seek:hover::-moz-range-thumb,.seek:focus-visible::-moz-range-thumb{opacity:1}
-@media(hover:hover){.dismiss{opacity:0;pointer-events:none}.tile:hover .dismiss,.tile:focus-within .dismiss{opacity:1;pointer-events:auto}}
+:root {
+  color-scheme: dark;
+  --bg: #080a10;
+  --panel: #171b26;
+  --edge: #3b4358;
+  --ink: #f6f7fc;
+  --quiet: #b4bfd6;
+  --accent: #d5f895;
+  font: 14px/1.45 "Yu Gothic UI", Meiryo, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; background: var(--bg); color: var(--ink); }
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a { color: var(--quiet); text-underline-offset: .25em; }
+
+.tiles {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 2), minmax(0, 1fr));
+  gap: 2px;
+}
+.tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0d111b; }
+.visual {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 73% 16%, var(--glow), transparent 60%), linear-gradient(155deg, var(--scene), #10131f 76%);
+}
+.visual::before, .visual::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 29% -15% -60%;
+  border: 1px solid rgba(255, 255, 255, .27);
+  border-radius: 50%;
+  transform: rotate(-17deg);
+  box-shadow: 0 0 0 15px #ffffff0a, 0 0 0 32px #ffffff0a, 0 0 0 54px #ffffff0a;
+}
+.visual::after { inset: 48% -22% -95%; transform: rotate(12deg); }
+.clip-title { color: #e5eaf6; font-size: clamp(.85rem, 1.7vw, 1.35rem); font-weight: 600; opacity: .7; }
+.play-surface { position: absolute; inset: 0; border: 0; background: transparent; color: inherit; }
+.play-surface:focus-visible { outline-offset: -4px; }
+.dismiss {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  top: 8px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #111522e8;
+  color: var(--ink);
+  font-size: 1.2rem;
+}
+.empty { display: grid; place-content: center; gap: 4px; text-align: center; padding: 6px; color: var(--quiet); }
+.empty small { color: var(--quiet); }
+.tile-info { position: absolute; inset: auto 0 0; z-index: 1; padding: 0 9px 4px; background: #0b101bdd; }
+.time-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; color: var(--quiet); font-size: .76rem; }
+.filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.seek {
+  --played: 0%;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.seek::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(to right, var(--accent) var(--played), #68728b var(--played)); }
+.seek::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; margin-top: -3.5px; border-radius: 50%; background: var(--accent); }
+.seek::-moz-range-track { height: 2px; background: #68728b; }
+.seek::-moz-range-progress { height: 2px; background: var(--accent); }
+.seek::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--accent); }
+
+.controls { position: fixed; inset: 0 0 auto; z-index: 5; height: 8px; }
+.topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 9px 14px;
+  background: #151925f5;
+  border-bottom: 1px solid var(--edge);
+  box-shadow: 0 8px 28px #0008;
+  transform: translateY(calc(-100% - 32px));
+  transition: transform 160ms ease;
+  pointer-events: none;
+}
+.controls:not(.is-dismissed):is(:hover, .is-pinned, :has(:focus-visible), :has(.settings:not([hidden]))) .topbar {
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.topbar :is(.brand, .transport, .tools) { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.brand h1 { font-size: .95rem; }
+.metadata, .messages, .tools a { color: var(--quiet); font-size: .78rem; }
+.count, .tag { border: 1px solid var(--edge); border-radius: 99px; padding: 2px 7px; font-size: .72rem; color: var(--accent); }
+.tag { color: var(--quiet); }
+.tools { margin-inline-start: auto; }
+.messages { display: flex; flex-wrap: wrap; gap: 1px 13px; width: 100%; }
+.error { color: #ffaeaa; }
+.primary, .secondary {
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  padding: 5px 10px;
+  min-height: 32px;
+  white-space: nowrap;
+  font-weight: 650;
+  color: var(--ink);
+  background: #272d3c;
+}
+.primary { color: #1a2814; background: var(--accent); border-color: transparent; }
+.secondary:hover:enabled, .dismiss:hover { background: #384156; }
+.primary:hover:enabled { background: #e3ffb2; }
+.reveal { position: fixed; top: 5px; right: 8px; z-index: 2; opacity: 0; pointer-events: none; }
+.reveal:focus-visible { opacity: 1; pointer-events: auto; top: auto; bottom: 8px; }
+.field { display: grid; gap: 4px; margin-top: 7px; color: var(--quiet); font-size: .78rem; min-width: 0; }
+.field :is(input, select) { min-width: 0; width: 100%; min-height: 32px; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); background: var(--bg); padding: 5px 8px; }
+.field input:disabled { opacity: .55; }
+.transport .skip-field { display: flex; align-items: center; margin: 0; }
+.skip-field input { width: 65px; }
+.settings {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 8px;
+  width: min(325px, calc(100vw - 16px));
+  max-height: min(61dvh, 620px);
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px #0009;
+}
+.settings-head { display: flex; justify-content: space-between; align-items: center; }
+.settings-head h2 { font-size: 1rem; }
+.settings-head, .settings section { padding: 12px 14px; }
+.settings section { border-top: 1px solid var(--edge); }
+.settings section h3 { font-size: .86rem; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.hint { margin-top: 5px; color: var(--quiet); font-size: .74rem; }
+@media (hover: hover) {
+  .tile :is(.tile-info, .dismiss) { opacity: 0; pointer-events: none; }
+  .tile:is(:hover, :focus-within) :is(.tile-info, .dismiss) { opacity: 1; pointer-events: auto; }
+}
+@media (hover: none) {
+  .reveal { opacity: 1; pointer-events: auto; }
+  .controls.is-pinned .reveal { top: auto; bottom: 8px; }
+}
+@media (max-width: 640px) {
+  .topbar { gap: 6px 9px; padding: 8px; }
+  .tools { margin-inline-start: 0; }
+  .time-row { gap: 2px; grid-template-columns: minmax(0, 1fr); }
+  .time { white-space: normal; }
+  .settings { max-height: 54dvh; }
+}
+@media (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
 </style>
 </head>
 <body>
-<header class="topbar"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>Multi-Tile Player</h1></div><a href="multi-tile-player.html">仕様書を読む</a></header>
-<main>
-<div class="intro"><h2>マルチビュー</h2><p>UIモックです。動画とウィンドウの操作はサンプルで再現します。</p></div>
-<div class="workspace">
-<aside class="settings" aria-label="再生設定">
-  <h2>再生設定</h2>
+<div class="controls" id="controls">
+<button class="reveal secondary" id="reveal" type="button" aria-pressed="false" aria-controls="toolbar">操作バー</button>
+<header class="topbar" id="toolbar" aria-label="一括操作">
+  <div class="brand"><h1>Multi-Tile Player</h1><span class="tag">モック</span><span class="count" id="count"></span><span class="metadata" id="dimensions"></span></div>
+  <div class="transport">
+    <label class="field skip-field">移動秒数<input id="seconds" type="number" min="1" step="1" value="10"></label>
+    <button type="button" class="secondary" id="back">秒戻し</button><button type="button" class="secondary" id="forward">秒送り</button>
+    <button type="button" class="secondary" id="toggle">全て再生/一時停止</button><button type="button" class="secondary" id="clean">全て終了</button>
+    <button class="primary" type="button" id="launch" aria-describedby="launch-hint">実行</button>
+  </div>
+  <div class="tools"><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
+  <div class="messages"><p id="status" role="status">右下の枠が空いています。</p><p id="launch-hint">空いた枠だけを埋めます。</p></div>
+<aside class="settings" id="settings" aria-label="再生設定" hidden>
+  <div class="settings-head"><h2>再生設定</h2><button class="secondary" id="settings-close" type="button">閉じる</button></div>
   <section><h3>動画の選択</h3>
     <label class="field">サンプルフォルダー<select id="library"><option value="all">すべてのサンプル</option><option value="nature">自然素材（3本）</option></select></label>
     <label class="field">ファイル名の絞り込み<input id="filter" type="text" placeholder="例：^forest" aria-describedby="filter-hint"></label><p class="hint" id="filter-hint">正規表現を使えます。</p>
@@ -37,14 +207,9 @@
     <label class="field">N（分）<input id="minutes" type="number" min="0" step="1" value="0" disabled></label>
   </section>
 </aside>
-<section class="viewer" aria-label="プレーヤー配置">
-  <div class="viewer-head"><div><h2>プレーヤー配置</h2><p id="dimensions"></p><p>映像を左クリックで再生・一時停止。ホイールでその動画だけ移動。</p></div><span class="count" id="count"></span></div>
-  <div class="transport" aria-label="一括操作"><div class="transport-controls"><label class="field">移動秒数<input id="seconds" type="number" min="1" step="1" value="10"></label><div class="skip"><button type="button" class="secondary" id="back">秒戻し</button><button type="button" class="secondary" id="forward">秒送り</button></div></div><div class="actions"><button class="primary" type="button" id="launch" aria-describedby="launch-hint">実行</button><p class="hint" id="launch-hint">空いた枠だけを埋めます。</p></div></div>
-  <div class="tiles" id="tiles"></div>
-  <div class="viewer-foot"><p id="status" role="status">右下の枠が空いています。</p><div><button class="secondary" type="button" id="toggle">全て再生/一時停止</button><button class="secondary" type="button" id="clean">全て終了</button></div></div>
-</section>
+</header>
 </div>
-</main>
+<main class="tiles" id="tiles" aria-label="プレーヤー配置"></main>
 <template id="video-template"><article class="tile"><div class="visual"><strong class="clip-title" aria-hidden="true"></strong><button class="play-surface" type="button"></button><button class="dismiss" type="button">×</button></div><div class="tile-info"><input class="seek" type="range" min="0" step="1"><div class="time-row"><span class="filename"></span><span class="time"></span></div></div></article></template>
 <template id="empty-template"><article class="tile empty"><strong>空き枠</strong><small></small></article></template>
 <script>
@@ -59,6 +224,40 @@ const sample = [
   { file:'architecture.mkv', title:'建築', length:3580, nature:false, scene:'#502d3a', glow:'#905163' },
 ];
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
+function toggleSettings(open, restoreFocus = true) {
+  ui.settings.hidden = !open;
+  ui['settings-toggle'].setAttribute('aria-expanded', String(open));
+  if (open) ui['settings-close'].focus();
+  else if (restoreFocus) ui['settings-toggle'].focus();
+}
+ui['settings-toggle'].addEventListener('click', () => toggleSettings(ui.settings.hidden));
+ui['settings-close'].addEventListener('click', () => toggleSettings(false));
+function pinControls(pinned) {
+  ui.controls.classList.toggle('is-pinned', pinned);
+  ui.reveal.setAttribute('aria-pressed', String(pinned));
+  if (!pinned) toggleSettings(false, false);
+}
+ui.reveal.addEventListener('click', () => pinControls(!ui.controls.classList.contains('is-pinned')));
+for (const event of ['pointerenter', 'pointerleave', 'focusin']) {
+  ui.controls.addEventListener(event, () => ui.controls.classList.remove('is-dismissed'));
+}
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || document.fullscreenElement) return;
+  if (!ui.settings.hidden) { toggleSettings(false); return; }
+  pinControls(false);
+  ui.controls.classList.add('is-dismissed');
+  if (ui.controls.contains(document.activeElement)) document.activeElement.blur();
+});
+ui.fullscreen.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+    ui.fullscreen.blur();
+  } catch { notify('このブラウザーでは全画面に切り替えられません。', true); }
+});
+document.addEventListener('fullscreenchange', () => {
+  ui.fullscreen.textContent = document.fullscreenElement ? '全画面を終了' : '全画面';
+});
 const makePlayer = (clip, position) => ({ clip, position, playing:false });
 let slots = [makePlayer(sample[0],323),makePlayer(sample[1],727),makePlayer(sample[2],812),null];
 let busy = false;
@@ -100,6 +299,7 @@ function refreshTimes() {
 }
 function renderTiles() {
   ui.tiles.style.setProperty('--cols', ui.cols.valueAsNumber || 2);
+  ui.tiles.style.setProperty('--rows', Math.ceil(slots.length / (ui.cols.valueAsNumber || 2)));
   ui.tiles.replaceChildren(...slots.map((player, index) => {
     const tile = ui[player ? 'video-template' : 'empty-template'].content.firstElementChild.cloneNode(true);
     const label = '枠 ' + (index + 1);
@@ -132,11 +332,11 @@ function renderTiles() {
     },{passive:false});
     const close = tile.querySelector('.dismiss');
     close.setAttribute('aria-label',label + 'の「' + player.clip.title + '」を閉じる');
-    close.addEventListener('click',() => {
+    close.addEventListener('click',event => {
       slots[index] = null;
       notify(label + 'が空きました。');
       render();
-      if (!ui.launch.disabled) ui.launch.focus();
+      if (event.detail === 0) (ui.tiles.querySelector('.play-surface') ?? ui.reveal).focus({preventScroll:true});
     });
     return tile;
   }));
