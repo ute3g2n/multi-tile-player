@@ -362,7 +362,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 </svg>
 <nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#shortcuts">ショートカット</a><a href="#mouse">マウス操作</a><a href="#view-mode">全画面表示</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a class="sub" href="#filter-history">絞り込み履歴</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
 <main>
-<header id="overview"><h1>Multi-Tile Player 仕様書</h1><p class="lead">開始位置を指定して動画を並べ、複数の再生位置をまとめて動かせます。</p><p>変更後の仕様案です。<a href="multi-tile-player-mock.html">操作モック</a> · <a href="ヒアリング.html">確認中の仕様</a></p></header>
+<header id="overview"><h1>Multi-Tile Player 仕様書</h1><p class="lead">開始位置を指定して動画を並べ、複数の再生位置をまとめて動かせます。</p><p>変更後の仕様です。<a href="multi-tile-player-mock.html">操作モック</a> · <a href="ヒアリング.html">仕様ヒアリングの回答</a></p></header>
 <figure><div class="states">
   <div><h3>4枠が埋まっている</h3><div class="tiles"><span>A</span><span>B</span><span>C</span><span>D</span></div><p>「開く」は無効です。</p></div>
   <div><h3>右上の動画を閉じる</h3><div class="tiles"><span>A</span><span class="empty">空き</span><span>C</span><span>D</span></div><p>「開く」が有効になります。</p></div>
@@ -381,7 +381,9 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <tr><th scope="row">末尾の N 分前</th><td>動画の長さから指定分数を引きます。</td><td>N が動画の長さ以上なら先頭から開きます。N が0なら再生可能な最後の位置で開きます。</td></tr>
 </tbody></table></div>
 <p>N の初期値は0分です。0以上の整数を入力します。位置指定モードで動画の長さを取得できない場合は、その動画を先頭から開きます。画面に対象動画と理由を表示します。</p>
-<p>新しく開く動画は、指定した位置から再生を始めます。補完中も、すでに開いている動画の位置と再生状態はそのままです。再生が終わった枠の扱いと、同時再生時の音声は<a href="ヒアリング.html#ending">仕様確認項目</a>です。</p></section>
+<p>新しく開く動画は、指定した位置から再生を始めます。補完中も、すでに開いている動画の位置と再生状態はそのままです。</p>
+<p>再生が終わったら、最後のフレームを表示したまま枠を保持します。「開く」でその枠が埋め直されることはありません。再生操作をすると先頭から再生し直します。</p>
+<p>同時再生時は、音声トラックのあるすべての動画の音を出します。</p></section>
 
 <section id="seeking"><h2>各動画の現在位置から同じ秒数だけ動かす</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">動画</th><th scope="col">押す前</th><th scope="col">10秒戻し</th><th scope="col">10秒送り</th></tr></thead><tbody>
@@ -390,15 +392,16 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 </tbody></table></div><figcaption>送りと戻しは、それぞれ押す前の位置を基準にした結果です。</figcaption></figure>
 <p>移動秒数の初期値は10秒です。▲と▼で5秒ずつ増減します。5秒未満の値も、1以上の整数であれば直接入力できます。増減操作では1秒未満に下げません。</p>
 <p>「秒送り」または「秒戻し」を押すと、空き枠を除くすべての管理対象に移動を指示します。</p>
-<p>先頭より前には戻りません。末尾を超える指定は動画の終了位置に収めます。動画の範囲内で移動した場合は、再生中か一時停止中かを維持します。末尾に達したときの扱いは<a href="ヒアリング.html#ending">仕様確認項目</a>です。移動に失敗した動画があれば、成功した動画はそのままにして、失敗した動画と理由を表示します。</p>
+<p>先頭より前には戻りません。途中へ移動した場合は、再生中か一時停止中かを維持します。シークで末尾に達した場合も最後のフレームを保持し、再生操作で先頭に戻ります。移動に失敗した動画があれば、成功した動画はそのままにして、失敗した動画と理由を表示します。</p>
 <p>管理対象が0本のとき、または移動秒数が無効なときは、両方のボタンを無効にします。</p></section>
 
 <section id="shortcuts"><h2>キーボードでは全プレーヤーを操作する</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">キー</th><th scope="col">全プレーヤーへの操作</th></tr></thead><tbody>
-<tr><th scope="row">Space</th><td>再生中の動画は一時停止し、一時停止中の動画は再生します。</td></tr>
+<tr><th scope="row">Space</th><td>再生中の動画が1本でもあれば全て一時停止します。全て停止中なら全て再生します。</td></tr>
 <tr><th scope="row">→</th><td>設定した秒数だけ進めます。</td></tr>
 <tr><th scope="row">←</th><td>設定した秒数だけ戻します。</td></tr>
 </tbody></table></div><figcaption>映像やシークバーにフォーカスがあっても、対象はアプリ内で開いている全プレーヤーです。</figcaption></figure>
+<p>上部バーの一括再生・一時停止ボタンも Space と同じ動作です。全て再生するときは、一時停止中の動画を現在位置から再開し、終了済みの動画は先頭から再生し直します。</p>
 <p>アプリのウィンドウがアクティブな間に使えます。入力欄や選択欄にフォーカスがある間は、その欄の通常のキー操作を優先します。ボタンにフォーカスを合わせた状態で、そのボタンを操作するには Enter を使います。</p></section>
 
 <section id="mouse"><h2>マウスでタイルを個別に操作する</h2>
@@ -446,7 +449,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 </tbody></table></div>
 <p>動画フォルダー、名前の絞り込み、列数、行数、開始モード、分数、移動秒数、ホイール秒数を端末内に保存し、次回起動時に復元します。設定を有効な値に変更すると保存します。絞り込みは入力を確定したときに保存します。横幅と高さはそのときの表示領域から読み取ります。</p>
 <p>無効な入力は前回の有効値を上書きしません。古い設定に新項目がなければ、初期値を補います。前回開いていた動画やその再生位置は復元しません。</p>
-<p>現行版では、「全て再生/一時停止」と「全て終了」は別途起動した MPC-BE にも作用します。新しい秒送り・秒戻しとキーボードショートカットは、アプリ内のタイルを操作します。Qt版の一括ボタンから外部の MPC-BE を操作する方法は、<a href="ヒアリング.html#external">仕様確認項目</a>です。</p>
+<p>Qt版の「全て再生／一時停止」「全て終了」「秒送り」「秒戻し」は、アプリ内のプレーヤーにだけ作用します。キーボードショートカットも同じ範囲です。別に起動した MPC-BE は操作対象から外れます。</p>
 <p>新しいWindows版は Python、PySide6、Qt Quick、Qt Multimedia（FFmpeg）を第一候補とし、1つのアプリウィンドウ内で動画を再生します。現行版の Tkinter と MPC-BE は、既存機能の比較対象です。新しい再生方式の対応形式と同時再生性能は、実機で検証します。</p></section>
 
 <section id="filter-history"><h2>ファイル名の絞り込みを履歴やプリセットから入力する</h2>
@@ -468,6 +471,8 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <p>操作バーや設定を開閉しても、全てのタイルの位置と大きさが変わらないことを確認します。</p>
 <p>ウィンドウをリサイズし、格子の外枠と横幅・高さの表示が同時に更新されることを確認します。3840 × 2160 px のディスプレイで全画面に切り替え、Windowsの表示スケールを変えても同じ実ピクセル数が表示されることを確認します。</p>
 <p>.lnk だけのフォルダーを使い、リンク元の名前で絞り込めることと、リンク先の動画を再生できることを確認します。</p>
+<p>再生中、一時停止中、終了済みの枠を混在させます。一括操作で全て一時停止した後、もう一度押すと全て再生され、終了済みの枠だけ先頭に戻ることを確認します。</p>
+<p>普段使う動画で4本と16本の同時再生を実機で確認します。全動画の音声が出ることと、外部の MPC-BE に一括操作が影響しないことも確認します。Qt版での確認は実装後に行います。</p>
 <p>現行の起点は <a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py">video_play.py</a> です。新機能はこの仕様書で定義しています。</p></section>
 </main><script data-ve-kit>
 // Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply

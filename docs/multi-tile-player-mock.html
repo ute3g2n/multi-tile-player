@@ -483,7 +483,7 @@ function renderTiles() {
     seekBar.max = player.clip.length;
     seekBar.setAttribute('aria-label',player.clip.title + 'の再生位置');
     seekBar.addEventListener('input',() => {
-      player.position = seekBar.valueAsNumber;
+      setPosition(player,seekBar.valueAsNumber);
       refreshTimes();
     });
     seekBar.addEventListener('keydown',event => {
@@ -584,18 +584,27 @@ function seek(direction) {
   notify(occupied().length + '本を ' + seconds + '秒' + (direction > 0 ? '送りました。' : '戻しました。'));
 }
 function movePosition(player,seconds) {
-  player.position = Math.min(player.clip.length,Math.max(0,player.position + seconds));
+  setPosition(player,player.position + seconds);
+}
+function setPosition(player,position) {
+  player.position = Math.min(player.clip.length,Math.max(0,position));
+  if (player.position === player.clip.length) player.playing = false;
+}
+function setPlayback(player,playing) {
+  if (playing && player.position === player.clip.length) player.position = 0;
+  player.playing = playing;
 }
 function togglePlayer(player) {
-  if (!player.playing && player.position >= player.clip.length) player.position = 0;
-  player.playing = !player.playing;
+  setPlayback(player,!player.playing);
 }
 ui.back.addEventListener('click',() => seek(-1));
 ui.forward.addEventListener('click',() => seek(1));
 ui.toggle.addEventListener('click',() => {
-  for (const player of occupied()) togglePlayer(player);
+  const players = occupied();
+  const playAll = !players.some(player => player.playing);
+  for (const player of players) setPlayback(player,playAll);
   refreshTimes();
-  notify('各動画の再生と一時停止を切り替えました。');
+  notify(playAll ? '全ての動画を再生しました。' : '全ての動画を一時停止しました。');
 });
 const playbackShortcuts = new Map([[' ',ui.toggle],['ArrowRight',ui.forward],['ArrowLeft',ui.back]]);
 document.addEventListener('keydown',event => {
@@ -614,8 +623,7 @@ ui.clean.addEventListener('click',() => {
 setInterval(() => {
   for (const player of occupied()) {
     if (!player.playing) continue;
-    player.position = Math.min(player.clip.length,player.position + 1);
-    if (player.position === player.clip.length) player.playing = false;
+    movePosition(player,1);
   }
   refreshTimes();
 },1000);

@@ -348,8 +348,9 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 .review-form section { border-top:1px solid var(--border); padding-top:var(--s-5); }
 .review-form section h2 { margin-bottom:var(--s-3); }
 .review-form label { display:grid; gap:var(--s-2); margin-top:var(--s-4); }
-.review-form :is(select,textarea) { width:100%; max-width:44rem; padding:var(--s-2) var(--s-3); border:1px solid var(--border-bright); border-radius:var(--r-1); color:var(--text); background:var(--surface); font:inherit; }
+.review-form textarea { width:100%; max-width:44rem; padding:var(--s-2) var(--s-3); border:1px solid var(--border-bright); border-radius:var(--r-1); color:var(--text); background:var(--surface); font:inherit; }
 .review-form textarea { min-height:4rem; resize:vertical; }
+.decision { margin-top:var(--s-3); font-weight:600; }
 .review-form [hidden] { display:none; }
 .review-form button { padding:var(--s-2) var(--s-3); border:1px solid var(--border-bright); border-radius:var(--r-1); color:var(--text); background:var(--surface); font:inherit; cursor:pointer; }
 .summary-actions { display:flex; align-items:center; flex-wrap:wrap; gap:var(--s-3); }
@@ -366,48 +367,48 @@ main a { color:var(--accent); text-underline-offset:.18em; }
   </defs>
 </svg>
 <main>
-<header><h1>仕様ヒアリング</h1><p class="lead">Multi-Tile Player の実装前に決めたい動作をまとめました。</p><p><a href="multi-tile-player.html">仕様書</a> · <a href="multi-tile-player-mock.html">操作モック</a></p></header>
+<header><h1>仕様ヒアリング</h1><p class="lead">Multi-Tile Player の5件の回答を確定し、仕様書に反映しました。</p><p><a href="multi-tile-player.html">仕様書</a> · <a href="multi-tile-player-mock.html">操作モック</a></p></header>
 <figure>
 <div class="ve-table"><table>
-<thead><tr><th scope="col">確認項目</th><th scope="col">推奨案</th><th scope="col">回答</th></tr></thead>
+<thead><tr><th scope="col">確認項目</th><th scope="col">確定した回答</th><th scope="col">状態</th></tr></thead>
 <tbody>
-<tr><th scope="row"><a href="#ending">H-01 再生終了後の枠</a></th><td>最終フレームを保持し、再生操作で先頭に戻る</td><td id="state-ending">未回答</td></tr>
-<tr><th scope="row"><a href="#audio">H-02 同時再生時の音声</a></th><td>選択したタイルだけ音声を出す</td><td id="state-audio">未回答</td></tr>
-<tr><th scope="row"><a href="#external">H-03 外部 MPC-BE の互換操作</a></th><td>外部プレーヤー向けの操作を分ける</td><td id="state-external">未回答</td></tr>
-<tr><th scope="row"><a href="#mixed">H-04 一括再生／一時停止</a></th><td>現行どおり動画ごとに状態を反転する</td><td id="state-mixed">未回答</td></tr>
-<tr><th scope="row"><a href="#performance">H-05 同時再生の合格条件</a></th><td>普段の素材で4本と16本を確認する</td><td id="state-performance">未回答</td></tr>
+<tr><th scope="row"><a href="#ending">H-01 再生終了後の枠</a></th><td>最終フレームを保持し、再生操作で先頭に戻る</td><td id="state-ending">確定</td></tr>
+<tr><th scope="row"><a href="#audio">H-02 同時再生時の音声</a></th><td>すべての動画の音を出す</td><td id="state-audio">確定</td></tr>
+<tr><th scope="row"><a href="#external">H-03 外部 MPC-BE の互換操作</a></th><td>アプリ内のプレーヤーだけ操作する</td><td id="state-external">確定</td></tr>
+<tr><th scope="row"><a href="#mixed">H-04 一括再生／一時停止</a></th><td>1本でも再生中なら全て一時停止し、全て停止中なら全て再生する</td><td id="state-mixed">確定</td></tr>
+<tr><th scope="row"><a href="#performance">H-05 同時再生の合格条件</a></th><td>普段の素材で4本と16本の両方を確認する</td><td id="state-performance">確定</td></tr>
 </tbody></table></div>
-<figcaption><span id="progress" role="status">回答済み 0 / 5</span>。選択とメモはこのブラウザーに下書き保存されます。</figcaption>
+<figcaption><span id="progress" role="status">確定 5 / 5</span>。補足メモはこのブラウザーに下書き保存されます。</figcaption>
 </figure>
 <form class="review-form" id="answers">
 <section id="ending">
 <h2>H-01 動画が終わった枠をどう扱いますか？</h2>
 <p>枠を残すと、終了した動画を見失わずに再生し直せます。空き枠にすると、次に「開く」を押したときに別の動画を補完できます。</p>
-<label>回答<select name="ending"><option value="">未回答</option><option value="hold">最終フレームを保持し、再生操作で先頭に戻る（推奨）</option><option value="free">再生終了時に空き枠にする</option><option value="loop">先頭から繰り返し再生する</option><option value="other">メモに記入する</option></select></label>
+<p class="decision">最終フレームを保持し、再生操作で先頭に戻る</p>
 <label>補足<textarea name="ending-note" placeholder="例：シークで末尾に移動した直後は枠を保持する"></textarea></label>
 </section>
 <section id="audio">
 <h2>H-02 同時再生時にどの動画の音を出しますか？</h2>
 <p>複数動画の音声を出す場合は音が重なります。選択したタイルだけ音を出す場合は、タイルごとに聞き分けられます。</p>
-<label>回答<select name="audio"><option value="">未回答</option><option value="selected">選択したタイルだけ音を出す（推奨）</option><option value="all">すべての動画の音を出す</option><option value="mute">初期状態では全動画をミュートする</option><option value="other">メモに記入する</option></select></label>
+<p class="decision">すべての動画の音を出す</p>
 <label>補足<textarea name="audio-note" placeholder="例：起動直後は無音で、音声を出すタイルは自分で選ぶ"></textarea></label>
 </section>
 <section id="external">
 <h2>H-03 別に開いた MPC-BE も一括操作しますか？</h2>
 <p>現行版のボタンは、別に開いている MPC-BE にも作用します。特に「全て終了」は、外部プレーヤーも強制終了します。Qt版での互換操作の扱いを決めます。</p>
-<label>回答<select name="external"><option value="">未回答</option><option value="separate">アプリ内の操作と外部 MPC-BE の互換操作を分ける（推奨）</option><option value="same">現行どおり、一括ボタンで外部 MPC-BE も操作する</option><option value="internal">アプリ内のプレーヤーだけ操作する</option><option value="other">メモに記入する</option></select></label>
+<p class="decision">アプリ内のプレーヤーだけ操作する</p>
 <label>補足<textarea name="external-note" placeholder="例：外部 MPC-BE の終了は、別のボタンで明示的に操作する"></textarea></label>
 </section>
 <section id="mixed">
 <h2>H-04 再生中と一時停止中が混在したときにどう切り替えますか？</h2>
 <p>現行動作では、再生中の動画は一時停止し、一時停止中の動画は再生します。状態をそろえる方式では、一括操作で全動画を止められます。</p>
-<label>回答<select name="mixed"><option value="">未回答</option><option value="toggle">動画ごとに状態を反転する（現行・推奨）</option><option value="align">1本でも再生中なら全て一時停止し、全て停止中なら全て再生する</option><option value="other">メモに記入する</option></select></label>
+<p class="decision">1本でも再生中なら全て一時停止し、全て停止中なら全て再生する</p>
 <label>補足<textarea name="mixed-note" placeholder="例：バーのボタンと Space は同じ動作にする"></textarea></label>
 </section>
 <section id="performance">
 <h2>H-05 どの素材と本数で同時再生を確認しますか？</h2>
 <p>同じ16枠でも、動画の解像度や形式で負荷が変わります。対象素材と必須本数を決めると、Qt版を現行版と同じ条件で比較できます。</p>
-<label>回答<select name="performance"><option value="">未回答</option><option value="4-16">普段の素材で4本と16本の両方を確認する（推奨）</option><option value="4">普段の素材で4本の同時再生を優先する</option><option value="other">必須とする条件をメモに記入する</option></select></label>
+<p class="decision">普段の素材で4本と16本の両方を確認する</p>
 <label>補足<textarea name="performance-note" placeholder="例：16本、1080pを中心に4Kを数本。シーク操作中のコマ落ちも確認"></textarea></label>
 </section>
 <div class="summary-actions"><button id="copy" type="button">回答をコピー</button><span id="save-status" class="form-message" role="status"></span></div>
@@ -417,27 +418,15 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <script>
 const replyForm = document.getElementById('answers');
 const questions = [...replyForm.querySelectorAll('section')];
-const progress = document.getElementById('progress');
 const status = document.getElementById('save-status');
 const summary = document.getElementById('summary');
 const keyPrefix = 'multi-tile-player.hearing.';
-const fields = [...replyForm.querySelectorAll('[name]')];
+const fields = [...replyForm.querySelectorAll('textarea[name]')];
 for (const field of fields) {
   try {
     const saved = localStorage.getItem(keyPrefix + field.name);
     if (saved !== null) field.value = saved;
   } catch { status.textContent = 'このブラウザーでは下書きを保存できません。回答をコピーして保管してください。'; }
-}
-function updateProgress() {
-  let answered = 0;
-  for (const section of questions) {
-    const select = section.querySelector('select');
-    const memo = section.querySelector('textarea').value.trim();
-    const complete = Boolean(select.value && (select.value !== 'other' || memo));
-    if (complete) answered++;
-    document.getElementById('state-' + section.id).textContent = complete ? '回答済み' : '未回答';
-  }
-  progress.textContent = '回答済み ' + answered + ' / ' + questions.length;
 }
 replyForm.addEventListener('input',event => {
   const field = event.target;
@@ -446,14 +435,12 @@ replyForm.addEventListener('input',event => {
     localStorage.setItem(keyPrefix + field.name,field.value);
     status.textContent = '下書きを保存しました。';
   } catch { status.textContent = '下書きを保存できません。回答をコピーして保管してください。'; }
-  updateProgress();
   if (!document.getElementById('summary-field').hidden) summary.value = formatAnswers();
 });
 function formatAnswers() {
   return questions.map(section => {
-    const select = section.querySelector('select');
     const memo = section.querySelector('textarea').value.trim();
-    const answer = select.value === 'other' && !memo ? '未回答' : select.selectedOptions[0]?.textContent ?? '未回答';
+    const answer = section.querySelector('.decision').textContent;
     return section.querySelector('h2').textContent + '\n' + answer + (memo ? '\n' + memo : '');
   }).join('\n\n');
 }
@@ -469,7 +456,6 @@ document.getElementById('copy').addEventListener('click',async () => {
     status.textContent = '表示した回答を選択しました。Ctrl+C でコピーできます。';
   }
 });
-updateProgress();
 </script>
 <script data-ve-kit>
 // Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
