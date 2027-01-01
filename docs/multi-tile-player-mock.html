@@ -7,22 +7,23 @@
 <style>
 :root {
   color-scheme: dark;
-  --bg: #080a10;
-  --panel: #171b26;
-  --edge: #3b4358;
-  --ink: #f6f7fc;
-  --quiet: #b4bfd6;
-  --accent: #d5f895;
-  font: 14px/1.45 "Yu Gothic UI", Meiryo, sans-serif;
+  --bg: #10151a;
+  --panel: #151b28ee;
+  --edge: #455270;
+  --ink: #e5eaf6;
+  --quiet: #acb8cf;
+  --accent: #c7ef92;
+  --surface: #192028b5;
+  --hover: #2d3a46e3;
+  font: 13px/1.4 "Segoe UI", "Yu Gothic UI", Meiryo, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; background: var(--bg); color: var(--ink); }
-h1, h2, h3, p { margin: 0; }
+h2, p { margin: 0; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-a { color: var(--quiet); text-underline-offset: .25em; }
 
 .tiles {
   position: fixed;
@@ -32,7 +33,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   grid-template-rows: repeat(var(--rows, 2), minmax(0, 1fr));
   gap: 2px;
 }
-.tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0d111b; container-type: size; }
+.tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #000; container-type: size; }
 .visual {
   position: absolute;
   inset: 0;
@@ -61,45 +62,52 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   box-shadow: 0 0 0 15px #ffffff0a, 0 0 0 32px #ffffff0a, 0 0 0 54px #ffffff0a;
 }
 .video-frame::after { inset: 48% -22% -95%; transform: rotate(12deg); }
-.clip-title { color: #e5eaf6; font-size: clamp(.85rem, 1.7vw, 1.35rem); font-weight: 600; opacity: .7; }
 .play-surface { position: absolute; inset: 0; border: 0; background: transparent; color: inherit; }
 .play-surface:focus-visible { outline-offset: -4px; }
 .dismiss {
   position: absolute;
   z-index: 1;
-  right: 8px;
-  top: 8px;
-  width: 32px;
-  height: 32px;
+  right: 6px;
+  top: 6px;
+  width: 26px;
+  height: 26px;
   border: 1px solid var(--edge);
-  border-radius: 8px;
-  background: #111522e8;
+  border-radius: 6px;
+  background: var(--surface);
   color: var(--ink);
   font-size: 1.2rem;
 }
-.empty { display: grid; place-content: center; gap: 4px; text-align: center; padding: 6px; color: var(--quiet); }
-.empty small { color: var(--quiet); }
-.tile-info { position: absolute; inset: auto 0 0; z-index: 1; padding: 0 9px 4px; background: #0b101bdd; }
-.time-row { position: absolute; inset: auto 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 2px 9px; background: #0b101bdd; color: var(--quiet); font-size: .76rem; }
+.empty { background: #151c23; border: 1px solid #303a45; }
+.tile-info { position: absolute; inset: auto 0 0; z-index: 1; height: 33px; padding: 2px 8px 0; background: linear-gradient(transparent, #090e158c 35%, #090e1574); }
+.time-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; color: #e2e9f1; font-size: 11px; }
 .filename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 .seek {
-  --played: 0%;
   appearance: none;
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: 14px;
+  height: 100%;
   margin: 0;
   border: 0;
-  padding: 0;
+  padding: 0 8px;
   background: transparent;
   cursor: pointer;
 }
-.seek::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(to right, var(--accent) var(--played), #68728b var(--played)); }
-.seek::-webkit-slider-thumb { appearance: none; width: 9px; height: 9px; margin-top: -3.5px; border-radius: 50%; background: var(--accent); }
-.seek::-moz-range-track { height: 2px; background: #68728b; }
-.seek::-moz-range-progress { height: 2px; background: var(--accent); }
-.seek::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--accent); }
+.seek::-webkit-slider-thumb { appearance: none; width: 1px; height: 1px; opacity: 0; }
+.seek::-moz-range-thumb { width: 1px; height: 1px; border: 0; opacity: 0; }
+.seek-track { position: absolute; inset: auto 8px 7px; height: 2px; border-radius: 2px; pointer-events: none; background: linear-gradient(to right, #c7ef92ba var(--played, 0%), #c1ccda60 var(--played, 0%)); }
+.seek-track::after { content: ""; position: absolute; left: var(--played, 0%); top: 50%; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); opacity: 0; }
+.tile-info:is(:hover, :focus-within) .seek-track::after { opacity: 1; }
+.tile.is-busy .tile-info { visibility: hidden; }
+.tile.is-opening .video-frame { visibility: hidden; }
+.tile-loading { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 4px; color: var(--ink); font-size: 11px; pointer-events: none; }
+.tile-loading[hidden] { display: none; }
+.tile.is-busy:not(.is-opening) .tile-loading { background: #0005; }
+.spinner { width: min(32px, 100cqw, 100cqh); aspect-ratio: 1; position: relative; animation: spin 1s linear infinite; }
+.spinner i { position: absolute; inset: 0; transform: rotate(calc(var(--dot) * 45deg)); }
+.spinner i::before { content: ""; display: block; width: 14%; aspect-ratio: 1; margin: 9% auto 0; border-radius: 50%; background: var(--accent); opacity: calc((var(--dot) + 2) / 9); }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .controls { position: fixed; inset: 0 0 auto; z-index: 5; height: 8px; }
 .topbar {
@@ -108,30 +116,27 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  padding: 4px 8px;
-  background: rgb(11 15 24 / .34);
-  backdrop-filter: blur(5px);
-  border-bottom: 1px solid rgb(129 148 181 / .32);
+  gap: 6px;
+  padding: 6px 8px;
+  background: linear-gradient(#090e1555, #090e1500);
   transform: translateY(calc(-100% - 32px));
   transition: transform 160ms ease;
   pointer-events: none;
 }
-.controls:not(.is-dismissed):is(:hover, .is-pinned, :has(:focus-visible), :has(.settings:not([hidden]))) .topbar {
+.controls:not(.is-dismissed):is(:hover, .is-pinned, .is-busy, :has(:focus-visible), :has(.settings:not([hidden]))) .topbar {
   transform: translateY(0);
   pointer-events: auto;
 }
-.topbar :is(.brand, .start-options, .transport, .tools), .layout-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.brand, .start-options label, .skip-field label, .tools a { background: #101624; border-radius: 5px; padding: 3px 6px; }
-.start-options label { padding-inline: 4px; color: var(--quiet); font-size: .78rem; }
-.start-options :is(select, input) { height: 30px; padding: 3px 5px; border: 1px solid var(--edge); border-radius: 6px; color: var(--ink); background: var(--bg); }
-.start-options input { width: 48px; }
+.topbar :is(.start-options, .transport, .timing, .tools) { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 0 3px; border-radius: 8px; background: #0f17209c; }
+.start-options label, .skip-field label { padding-inline: 3px; color: var(--quiet); font-size: 12px; }
+.start-options :is(select, input) { height: 30px; padding: 3px 6px; border: 1px solid #9cabc03d; border-radius: 6px; color: var(--ink); background: var(--surface); }
+.start-options select { width: 94px; font-weight: 600; }
+.start-options input { width: 32px; appearance: textfield; text-align: center; }
+.start-options input::-webkit-inner-spin-button { appearance: none; }
 .start-options :disabled { opacity: .55; }
-.brand h1 { font-size: .95rem; }
-.metadata, .tools a { color: var(--quiet); font-size: .78rem; }
-.count { border: 1px solid var(--edge); border-radius: 99px; padding: 2px 7px; font-size: .72rem; color: var(--accent); }
+.metadata, .count { color: var(--quiet); font-size: 13px; }
 .tools { margin-inline-start: auto; }
-.seekbar-option { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 3px 6px; background: #101624; color: var(--ink); white-space: nowrap; }
+.seekbar-option { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 3px 6px; color: var(--ink); white-space: nowrap; }
 .seekbar-option input { margin: 0; accent-color: var(--accent); }
 .message { position: fixed; inset: auto 8px 8px auto; z-index: 6; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); pointer-events: none; }
 .message.error { width: max-content; max-width: calc(100% - 16px); height: auto; padding: 5px 9px; clip-path: none; color: #ffaeaa; background: #161b28; border: 1px solid var(--edge); border-radius: 6px; }
@@ -148,18 +153,25 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 .primary { color: #1a2814; background: var(--accent); border-color: transparent; }
 .secondary:hover:enabled, .dismiss:hover { background: #384156; }
 .primary:hover:enabled { background: #e3ffb2; }
-.topbar :is(.primary, .secondary) { min-height: 30px; padding: 3px 8px; }
+.topbar :is(.primary, .secondary) { min-height: 30px; padding: 3px 8px; border-color: transparent; }
+.topbar .secondary { background: var(--surface); }
+.topbar .secondary:hover:enabled, .topbar .secondary[aria-expanded="true"] { background: var(--hover); }
+.topbar :is(#move, #launch) { min-width: 50px; }
+.open-options { position: relative; }
+.open-menu { position: absolute; top: 100%; left: 0; z-index: 3; width: 150px; padding: 4px; border: 1px solid #9cabc03d; border-radius: 8px; background: #161f2af0; }
+.open-menu button { display: block; width: 100%; }
+.open-menu button + button { margin-top: 2px; }
 .topbar .media-button { display: inline-grid; place-items: center; width: 36px; padding: 0; }
 .media-button svg { width: 17px; height: 17px; fill: currentColor; }
 .reveal { position: fixed; top: 5px; right: 8px; z-index: 2; opacity: 0; pointer-events: none; }
 .reveal:focus-visible { opacity: 1; pointer-events: auto; top: auto; bottom: 8px; }
-.field { display: grid; gap: 4px; margin-top: 7px; color: var(--quiet); font-size: .78rem; min-width: 0; }
-.field :is(input, select) { min-width: 0; width: 100%; min-height: 32px; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); background: var(--bg); padding: 5px 8px; }
-.field output { min-height: 32px; padding: 5px 8px; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.field { display: grid; gap: 2px; margin-top: 8px; color: var(--quiet); font-size: 12px; min-width: 0; }
+.field :is(input, select), select.field { min-width: 0; width: 100%; min-height: 30px; border: 1px solid #9cabc03d; border-radius: 6px; color: var(--ink); background: #101624; padding: 4px 6px; }
+.field input { font-size: 14px; }
 .field input:disabled { opacity: .55; }
-.transport .skip-field { display: flex; align-items: center; gap: 4px; margin: 0; }
-.stepper { display: flex; align-items: stretch; height: 30px; border: 1px solid var(--edge); border-radius: 6px; background: var(--bg); }
-.skip-field input { width: 50px; min-height: 0; padding: 3px 5px; border: 0; background: transparent; appearance: textfield; }
+.timing .skip-field { display: flex; align-items: center; gap: 3px; margin: 0; }
+.stepper { display: flex; align-items: stretch; height: 30px; border: 1px solid #9cabc03d; border-radius: 6px; background: #00060e6a; }
+.skip-field input { width: 32px; min-height: 0; padding: 3px 4px; border: 0; background: transparent; appearance: textfield; text-align: center; font-size: 12px; }
 .skip-field input::-webkit-inner-spin-button, .skip-field input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .stepper-buttons { display: grid; grid-template-rows: 1fr 1fr; border-left: 1px solid var(--edge); }
 .stepper-buttons button { min-width: 22px; padding: 0; border: 0; background: #272d3c; color: var(--ink); font-size: 8px; line-height: 1; }
@@ -170,29 +182,34 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   position: absolute;
   top: calc(100% + 6px);
   right: 8px;
-  width: min(325px, calc(100vw - 16px));
+  width: min(330px, calc(100vw - 16px));
   max-height: min(calc(100dvh - var(--toolbar-height, 38px) - 14px), 620px);
   overflow: auto;
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--panel);
   box-shadow: 0 10px 30px #0009;
 }
 .settings-head { display: flex; justify-content: space-between; align-items: center; }
 .settings-head h2 { font-size: 1rem; }
-.settings-head, .settings section { padding: 12px 14px; }
-.settings section { border-top: 1px solid var(--edge); }
-.settings section h3 { font-size: .86rem; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
-.hint { margin-top: 5px; color: var(--quiet); font-size: .74rem; }
+.settings-head, .settings section { padding: 7px 10px; }
+.settings .secondary { border-color: var(--edge); }
+.folder-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
+dialog { width: min(360px, calc(100vw - 20px)); border: 1px solid var(--edge); border-radius: 9px; padding: 12px; background: var(--panel); color: var(--ink); }
+dialog::backdrop { background: #0006; }
+.dialog-actions { display: flex; justify-content: end; gap: 5px; margin-top: 10px; }
 .filter-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-.filter-presets .secondary { padding: 3px 8px; min-height: 28px; font-size: .78rem; }
+.filter-presets .secondary { padding: 3px 8px; min-height: 28px; font-size: 12px; }
 .filter-error { margin-top: 4px; color: #ffaeaa; font-size: .78rem; }
 @media (hover: hover) {
   .tile :is(.tile-info, .dismiss) { opacity: 0; pointer-events: none; }
   .tile:is(:hover, :focus-within) :is(.tile-info, .dismiss) { opacity: 1; pointer-events: auto; }
   .tiles.show-seekbars .tile-info { opacity: 1; pointer-events: auto; }
 }
+body:has(.controls:is(.is-pinned,.is-busy,:has(.settings:not([hidden])))) .tile.top-row .dismiss { top: clamp(6px, calc(var(--toolbar-height, 44px) + 6px), calc(100cqh - 65px)); }
+@container (max-width: 155px) { .filename { display: none; } .time-row { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 118px) { .total-time { display: none; } }
+@container (max-width: 95px) { .tile-loading > span { display: none; } }
 @media (hover: none) {
   .reveal { opacity: 1; pointer-events: auto; }
   .controls.is-pinned .reveal { top: auto; bottom: 8px; }
@@ -200,63 +217,80 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 @media (max-width: 640px) {
   .topbar { gap: 4px 7px; padding: 4px 6px; }
   .tools { margin-inline-start: 0; }
-  .time-row { gap: 2px; grid-template-columns: minmax(0, 1fr); }
-  .time { white-space: normal; }
 }
 @media (max-height: 500px) { .settings { position: fixed; top: 8px; max-height: calc(100dvh - 16px); } }
-@media (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .topbar { transition: none; } .spinner { animation: none; } }
 </style>
 </head>
 <body>
 <div class="controls" id="controls">
 <button class="reveal secondary" id="reveal" type="button" aria-pressed="false" aria-controls="toolbar">操作バー</button>
 <header class="topbar" id="toolbar" aria-label="一括操作">
-  <div class="brand" title="初回は2列×2行のデモです。全て終了すると分割数を変更できます。"><h1>Multi-Tile Player</h1></div>
-  <div class="start-options" role="group" aria-label="新しく開く動画の開始位置">
-    <label for="toolbar-mode">開始モード</label><select id="toolbar-mode"></select>
-    <label for="toolbar-minutes">N（分）</label><input id="toolbar-minutes" type="number" min="0" step="1" disabled>
+  <div class="start-options" role="group" aria-label="開始位置">
+    <select id="toolbar-mode" aria-label="開始モード"></select>
+    <input id="toolbar-minutes" type="number" min="0" step="1" disabled><label for="toolbar-minutes">分</label>
   </div>
   <div class="transport">
-    <div class="field skip-field"><label for="seconds">移動秒数</label><div class="stepper"><input id="seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす">▲</button><button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす">▼</button></div></div></div>
-    <div class="field skip-field"><label for="wheel-seconds">ホイール秒数</label><div class="stepper"><input id="wheel-seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="wheel-seconds-up" aria-label="ホイール秒数を5秒増やす">▲</button><button type="button" id="wheel-seconds-down" aria-label="ホイール秒数を5秒減らす">▼</button></div></div></div>
+    <button type="button" class="secondary" id="move" title="指定の開始位置へ移動して一時停止">移動</button>
+    <div class="open-options" id="open-options">
+      <button class="primary" type="button" id="launch" aria-expanded="false" aria-controls="open-menu">開く</button>
+      <div class="open-menu" id="open-menu" role="group" aria-label="開く操作" hidden>
+        <button class="secondary" type="button" id="fill">不足分を開く</button>
+        <button class="secondary" type="button" id="reopen">全て開き直す</button>
+      </div>
+    </div>
     <button type="button" class="secondary media-button" id="back" aria-label="秒戻し" aria-keyshortcuts="ArrowLeft" title="秒戻し（←）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5 2 12l10 7V5Zm10 0-10 7 10 7V5Z"/></svg></button>
+    <button type="button" class="secondary media-button" id="toggle" aria-label="全て再生／一時停止" aria-keyshortcuts="Space" title="全て再生／一時停止（Space）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 5 10 7-10 7V5Zm12 0h3v14h-3zm5 0h3v14h-3z"/></svg></button>
     <button type="button" class="secondary media-button" id="forward" aria-label="秒送り" aria-keyshortcuts="ArrowRight" title="秒送り（→）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m2 5 10 7-10 7V5Zm10 0 10 7-10 7V5Z"/></svg></button>
-    <button type="button" class="secondary media-button" id="toggle" aria-label="全て再生／一時停止" aria-keyshortcuts="Space" title="全て再生／一時停止（Space）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 5 10 7-10 7V5Zm12 0h3v14h-3zm5 0h3v14h-3z"/></svg></button><button type="button" class="secondary" id="clean">全て終了</button>
-    <button class="primary" type="button" id="launch">開く</button>
+    <button type="button" class="secondary" id="clean">全て終了</button>
   </div>
-  <div class="tools"><label class="seekbar-option" title="シークバー、ファイル名、再生時間を表示。オンでは全タイルに常時表示"><input type="checkbox" id="seekbar-visible">シークバー表示</label><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button><a href="multi-tile-player.html">仕様書</a></div>
+  <div class="timing">
+    <div class="field skip-field"><label for="seconds">移動</label><div class="stepper"><input id="seconds" aria-label="移動秒数" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす">▲</button><button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす">▼</button></div></div></div>
+    <div class="field skip-field"><label for="wheel-seconds">ホイール</label><div class="stepper"><input id="wheel-seconds" aria-label="ホイール秒数" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="wheel-seconds-up" aria-label="ホイール秒数を5秒増やす">▲</button><button type="button" id="wheel-seconds-down" aria-label="ホイール秒数を5秒減らす">▼</button></div></div></div>
+  </div>
+  <div class="tools"><label class="seekbar-option"><input type="checkbox" id="bar-visible" aria-label="上部バーを常時表示">バー常時表示</label><label class="seekbar-option"><input type="checkbox" id="seekbar-visible">シークバー</label><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen">全画面</button></div>
 <aside class="settings" id="settings" aria-label="再生設定" hidden>
-  <div class="settings-head"><h2>再生設定</h2><button class="secondary" id="settings-close" type="button">閉じる</button></div>
-  <section><h3>動画の選択</h3>
-    <label class="field">サンプルフォルダー<select id="library"><option value="all">すべてのサンプル（16本）</option><option value="nature">自然素材（3本）</option><option value="shortcuts">ショートカットの例（元動画2本）</option></select></label>
-    <label class="field">ファイル名の絞り込み<input id="filter" type="text" placeholder="例：^forest" aria-describedby="filter-hint filter-error" spellcheck="false"></label>
-    <p class="hint" id="filter-hint">モックではブラウザーの正規表現を使います。Enter または「開く」で履歴に残します。</p>
+  <div class="settings-head"><h2>設定</h2><button class="secondary" id="settings-close" type="button" aria-label="設定を閉じる">×</button></div>
+  <section>
+    <p class="metadata" id="dimensions"></p>
+    <p class="count" id="count"></p>
+    <div class="folder-row"><label class="field">動画フォルダー<input id="video-folder" type="text" value="サンプル動画"></label><button class="secondary" id="browse" type="button">参照…</button></div>
+    <label class="field">名前の絞り込み<input id="filter" type="text" aria-describedby="filter-error" spellcheck="false"></label>
     <p class="filter-error" id="filter-error" role="alert" hidden></p>
     <div class="filter-presets" role="group" aria-label="正規表現プリセット">
       <button class="secondary" type="button" data-filter="#">#</button>
       <button class="secondary" type="button" data-filter="\+\+\+">+++</button>
       <button class="secondary" type="button" data-filter="#|\+\+\+"># または +++</button>
     </div>
-    <label class="field">入力履歴<select id="filter-history"><option value="">履歴から選択</option></select></label>
-  </section>
-  <section><h3>画面の配置</h3>
-    <p class="layout-summary"><span class="count" id="count"></span><span class="metadata" id="dimensions"></span></p>
-    <div class="pair"><label class="field">横幅 px<output id="width">—</output></label><label class="field">高さ px<output id="height">—</output></label></div>
-    <p class="hint">現在の表示領域から自動取得します。</p>
-    <div class="pair"><label class="field">列<input id="cols" type="number" min="1" max="4" step="1" value="2"></label><label class="field">行<input id="rows" type="number" min="1" max="4" step="1" value="2"></label></div>
-    <p class="hint" id="layout-hint">全ての枠を閉じると配置を変更できます。</p>
-  </section>
-  <section><h3>新しく開く動画の開始位置</h3>
+    <select id="filter-history" class="field" aria-label="絞り込み履歴"><option value="">絞り込み履歴</option></select>
+    <label class="field">列数<input id="cols" type="number" min="1" max="8" step="1" value="4"></label>
+    <label class="field">行数<input id="rows" type="number" min="1" max="8" step="1" value="4"></label>
     <label class="field">開始モード<select id="mode"><option value="random">ランダム</option><option value="start">先頭から N 分後</option><option value="end">末尾の N 分前</option></select></label>
     <label class="field">N（分）<input id="minutes" type="number" min="0" step="1" value="0" disabled></label>
   </section>
 </aside>
 </header>
 </div>
+<dialog id="folder-dialog" aria-labelledby="folder-title">
+  <form method="dialog">
+    <h2 id="folder-title">動画フォルダーを選択</h2>
+    <label class="field">モックのサンプル<select id="library"><option value="all">サンプル動画</option><option value="nature">自然素材</option><option value="shortcuts">ショートカットの例</option></select></label>
+    <div class="dialog-actions"><button class="secondary" value="cancel">キャンセル</button><button class="primary" value="choose">選択</button></div>
+  </form>
+</dialog>
 <main class="tiles" id="tiles" aria-label="プレーヤー配置"></main>
 <p class="message" id="status" role="status"></p>
-<template id="video-template"><article class="tile"><div class="visual"><div class="video-frame" aria-hidden="true"><strong class="clip-title"></strong></div><button class="play-surface" type="button" tabindex="-1"></button><button class="dismiss" type="button">×</button></div><div class="tile-info"><input class="seek" type="range" min="0" step="1" tabindex="-1"><div class="time-row"><span class="filename"></span><span class="time"></span></div></div></article></template>
-<template id="empty-template"><article class="tile empty"><strong>空き枠</strong><small></small></article></template>
+<template id="video-template"><article class="tile">
+  <div class="visual"><div class="video-frame" aria-hidden="true"></div><button class="play-surface" type="button" tabindex="-1"></button></div>
+  <button class="dismiss" type="button">×</button>
+  <div class="tile-info">
+    <div class="time-row"><span class="filename"></span><span class="time"><span class="current-time"></span><span class="total-time"></span></span></div>
+    <div class="seek-track" aria-hidden="true"></div>
+    <input class="seek" type="range" min="0" step="1" tabindex="-1">
+  </div>
+</article></template>
+<template id="loading-template"><div class="tile-loading"><div class="spinner" aria-hidden="true"></div><span></span></div></template>
+<template id="empty-template"><article class="tile empty"></article></template>
 <script>
 const sample = [
   { file:'forest_dawn.mp4', title:'霧の森', length:5400, nature:true, scene:'#153a36', glow:'#267569' },
@@ -287,11 +321,18 @@ function libraryEntries(library) {
 }
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
 const toolbarStartFields = [[ui['toolbar-mode'],ui.mode],[ui['toolbar-minutes'],ui.minutes]];
-ui['toolbar-mode'].replaceChildren(...[...ui.mode.options].map(option => option.cloneNode(true)));
+const compactModeLabels = ['ランダム','先頭から','末尾から'];
+ui['toolbar-mode'].replaceChildren(...[...ui.mode.options].map((option, index) => {
+  const compactOption = new Option(compactModeLabels[index],option.value);
+  compactOption.title = option.text;
+  return compactOption;
+}));
 const settingsKey = 'multi-tile-player.settings';
 const seekFields = [ui.seconds,ui['wheel-seconds']];
 const seekbarSetting = ui['seekbar-visible'];
-const preferenceFields = [ui.library,ui.filter,ui.cols,ui.rows,ui.mode,ui.minutes,seekbarSetting,...seekFields];
+const barSetting = ui['bar-visible'];
+const toggles = [seekbarSetting,barSetting];
+const preferenceFields = [ui.library,ui['video-folder'],ui.filter,ui.cols,ui.rows,ui.mode,ui.minutes,...toggles,...seekFields];
 function readPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}');
@@ -301,7 +342,7 @@ function readPreferences() {
   } catch { return {}; }
 }
 function validPreference(field) {
-  if (field === seekbarSetting) return true;
+  if (toggles.includes(field) || field === ui['video-folder']) return true;
   if (field === ui.filter) {
     try { new RegExp(field.value); return true; } catch { return false; }
   }
@@ -312,31 +353,26 @@ function validPreference(field) {
 const preferences = readPreferences();
 function savePreference(field) {
   if (!validPreference(field)) return;
-  const value = field === seekbarSetting ? String(field.checked) : field.value;
+  const value = toggles.includes(field) ? String(field.checked) : field.value;
   preferences[field.id] = value;
   try { localStorage.setItem(settingsKey, JSON.stringify({...preferences, ...readPreferences(), [field.id]:value})); }
   catch { notify('このブラウザーでは設定を次回まで保存できません。',true); }
 }
 function restorePreferences() {
-  let restored = false;
   for (const field of preferenceFields) {
     const value = preferences[field.id];
     if (typeof value !== 'string') continue;
-    if (field === seekbarSetting) {
-      if (value === 'true' || value === 'false') {
-        field.checked = value === 'true';
-        restored = true;
-      }
+    if (toggles.includes(field)) {
+      if (value === 'true' || value === 'false') field.checked = value === 'true';
       continue;
     }
     const fallback = field.value;
     field.value = value;
-    if (validPreference(field)) restored = true;
-    else field.value = fallback;
+    if (!validPreference(field)) field.value = fallback;
   }
-  return restored;
 }
-const restoredPreferences = restorePreferences();
+restorePreferences();
+if (preferences['video-folder'] === undefined) ui['video-folder'].value = ui.library.selectedOptions[0].text;
 if (preferences['wheel-seconds'] === undefined) {
   ui['wheel-seconds'].value = ui.seconds.value;
   preferences['wheel-seconds'] = ui['wheel-seconds'].value;
@@ -352,7 +388,7 @@ let filterHistory = [...new Set(readFilterHistory())];
 function renderFilterHistory() {
   const select = ui['filter-history'];
   const options = document.createDocumentFragment();
-  options.append(new Option(filterHistory.length ? '履歴から選択' : '入力履歴はまだありません', ''));
+  options.append(new Option('絞り込み履歴', ''));
   for (const expression of filterHistory) options.append(new Option(expression, expression));
   select.replaceChildren(options);
   select.disabled = !filterHistory.length;
@@ -411,20 +447,38 @@ function toggleSettings(open, restoreFocus = true) {
 }
 ui['settings-toggle'].addEventListener('click', () => toggleSettings(ui.settings.hidden));
 ui['settings-close'].addEventListener('click', () => toggleSettings(false));
+const folderDialog = ui['folder-dialog'];
+ui.browse.addEventListener('click', () => {
+  folderDialog.returnValue = '';
+  ui.library.value = preferences.library ?? 'all';
+  folderDialog.showModal();
+});
+folderDialog.addEventListener('close', () => {
+  if (folderDialog.returnValue !== 'choose') {
+    ui.library.value = preferences.library ?? 'all';
+    return;
+  }
+  ui['video-folder'].value = ui.library.selectedOptions[0].text;
+  savePreference(ui.library);
+  savePreference(ui['video-folder']);
+  renderControls();
+});
+let temporaryPin = false;
 function pinControls(pinned) {
-  ui.controls.classList.toggle('is-pinned', pinned);
+  temporaryPin = pinned;
+  ui.controls.classList.toggle('is-pinned', pinned || barSetting.checked);
   ui.reveal.setAttribute('aria-pressed', String(pinned));
   if (!pinned) toggleSettings(false, false);
 }
-ui.reveal.addEventListener('click', () => pinControls(!ui.controls.classList.contains('is-pinned')));
+ui.reveal.addEventListener('click', () => pinControls(!temporaryPin));
 for (const event of ['pointerenter', 'pointerleave', 'focusin']) {
   ui.controls.addEventListener(event, () => ui.controls.classList.remove('is-dismissed'));
 }
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || document.fullscreenElement) return;
+  if (event.key !== 'Escape' || document.fullscreenElement || folderDialog.open || event.defaultPrevented) return;
   if (!ui.settings.hidden) { toggleSettings(false); return; }
   pinControls(false);
-  ui.controls.classList.add('is-dismissed');
+  if (!barSetting.checked && !operation) ui.controls.classList.add('is-dismissed');
   if (ui.controls.contains(document.activeElement)) document.activeElement.blur();
 });
 ui.fullscreen.addEventListener('click', async () => {
@@ -438,11 +492,8 @@ document.addEventListener('fullscreenchange', () => {
   ui.fullscreen.textContent = document.fullscreenElement ? '全画面を終了' : '全画面';
   renderControls();
 });
-const makePlayer = (clip, position, playing = false) => ({ clip, position, playing });
-let slots = restoredPreferences
-  ? Array(ui.cols.valueAsNumber * ui.rows.valueAsNumber).fill(null)
-  : [makePlayer(sample[0],323),makePlayer(sample[1],727),makePlayer(sample[2],812),null];
-let busy = false;
+let slots = Array(ui.cols.valueAsNumber * ui.rows.valueAsNumber).fill(null);
+let operation = null;
 const occupied = () => slots.filter(Boolean);
 const layoutFields = [ui.cols,ui.rows];
 const dimsValid = () => layoutFields.every(field => field.checkValidity() && field.value !== '');
@@ -456,10 +507,7 @@ function updateViewSize() {
   const area = ui.tiles.getBoundingClientRect();
   const width = Math.round(area.width * window.devicePixelRatio);
   const height = Math.round(area.height * window.devicePixelRatio);
-  ui.width.value = width;
-  ui.height.value = height;
-  const layout = dimsValid() ? ui.cols.value + '列 × ' + ui.rows.value + '行' : '分割数を確認';
-  ui.dimensions.textContent = width + ' × ' + height + ' px ・ ' + layout;
+  ui.dimensions.textContent = '表示領域 ' + width + ' × ' + height + ' px';
 }
 function watchPixelRatio() {
   const query = matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)');
@@ -470,55 +518,82 @@ function watchPixelRatio() {
 }
 function renderControls() {
   ui.tiles.classList.toggle('show-seekbars',seekbarSetting.checked);
+  ui.controls.classList.toggle('is-pinned',temporaryPin || barSetting.checked);
+  ui.controls.classList.toggle('is-busy',Boolean(operation));
+  if (operation || barSetting.checked) ui.controls.classList.remove('is-dismissed');
   const count = occupied().length;
   const full = count === slots.length;
-  const validLayout = dimsValid();
-  ui.count.textContent = count + ' / ' + slots.length + ' 枠';
+  ui.count.textContent = '使用中 ' + count + ' / ' + slots.length + ' 枠';
   updateViewSize();
-  for (const field of layoutFields) field.disabled = busy || count > 0;
-  ui['layout-hint'].textContent = count ? '全ての枠を閉じると配置を変更できます。' : 'モックでは最大4列 × 4行です。';
-  ui.mode.disabled = busy;
-  ui.minutes.disabled = ui.mode.value === 'random' || busy;
+  for (const field of layoutFields) field.disabled = Boolean(operation) || count > 0;
+  ui.mode.disabled = Boolean(operation);
+  ui.minutes.disabled = ui.mode.value === 'random' || Boolean(operation);
   for (const [toolbarField, settingsField] of toolbarStartFields) {
     if (toolbarField.value !== settingsField.value) toolbarField.value = settingsField.value;
     toolbarField.disabled = settingsField.disabled;
   }
   const minutesValid = ui.mode.value === 'random' || numberValid(ui.minutes);
-  ui.launch.disabled = busy || full || !validLayout || !minutesValid;
+  const openDisabled = Boolean(operation) || !dimsValid() || !minutesValid || !ui['video-folder'].value.trim();
+  ui.launch.disabled = openDisabled;
+  ui.launch.textContent = operation?.kind === 'open' ? '読込中' : '開く';
+  ui.launch.classList.toggle('primary',!full);
+  ui.launch.classList.toggle('secondary',full);
+  ui.fill.disabled = openDisabled || full;
+  ui.reopen.disabled = openDisabled || count === 0;
+  if (ui.reopen.disabled) showOpenMenu(false);
+  ui.move.disabled = Boolean(operation) || count === 0 || !minutesValid;
+  ui.move.textContent = operation?.kind === 'move' ? '移動中' : '移動';
   for (const field of seekFields) ui[field.id + '-down'].disabled = numberValid(field) && field.valueAsNumber <= 5;
-  for (const button of [ui.back,ui.forward]) button.disabled = count === 0 || !numberValid(ui.seconds);
-  ui.toggle.disabled = busy || count === 0;
-  ui.clean.disabled = busy;
+  for (const button of [ui.back,ui.forward]) button.disabled = Boolean(operation) || count === 0 || !numberValid(ui.seconds);
+  ui.toggle.disabled = Boolean(operation) || count === 0;
+  ui.clean.disabled = !operation && count === 0;
 }
 function refreshTimes() {
   ui.tiles.querySelectorAll('[data-index]').forEach(tile => {
     const player = slots[Number(tile.dataset.index)];
     const seekBar = tile.querySelector('.seek');
     seekBar.value = player.position;
-    seekBar.style.setProperty('--played', (100 * player.position / player.clip.length) + '%');
+    tile.querySelector('.seek-track').style.setProperty('--played', (100 * player.position / player.clip.length) + '%');
     seekBar.setAttribute('aria-valuetext',formatTime(player.position));
-    tile.querySelector('.time').textContent = formatTime(player.position) + ' / ' + formatTime(player.clip.length);
+    tile.querySelector('.current-time').textContent = formatTime(player.position);
     const action = player.playing ? '一時停止' : '再生';
     tile.querySelector('.play-surface').setAttribute('aria-label',player.clip.title + 'を' + action);
   });
 }
+function loadingIndicator(message) {
+  const loading = ui['loading-template'].content.firstElementChild.cloneNode(true);
+  loading.querySelector('span').textContent = message;
+  const spinner = loading.querySelector('.spinner');
+  for (let dotIndex = 0; dotIndex < 8; dotIndex++) {
+    const dot = document.createElement('i');
+    dot.style.setProperty('--dot',dotIndex);
+    spinner.append(dot);
+  }
+  return loading;
+}
 function renderTiles() {
-  ui.tiles.style.setProperty('--cols', ui.cols.valueAsNumber || 2);
-  ui.tiles.style.setProperty('--rows', Math.ceil(slots.length / (ui.cols.valueAsNumber || 2)));
+  const columns = ui.cols.valueAsNumber || 4;
+  ui.tiles.style.setProperty('--cols', columns);
+  ui.tiles.style.setProperty('--rows', Math.ceil(slots.length / columns));
   ui.tiles.replaceChildren(...slots.map((player, index) => {
     const tile = ui[player ? 'video-template' : 'empty-template'].content.firstElementChild.cloneNode(true);
     const label = '枠 ' + (index + 1);
+    tile.classList.toggle('top-row', index < columns);
     if (!player) {
-      tile.querySelector('small').textContent = label;
+      if (operation?.preview) tile.append(loadingIndicator('順番待ち'));
       return tile;
     }
     tile.dataset.index = index;
+    tile.classList.toggle('is-busy', Boolean(player.pending));
+    tile.classList.toggle('is-opening', Boolean(player.opening));
     tile.style.setProperty('--video-aspect',player.clip.aspect ?? 16/9);
     tile.style.setProperty('--scene',player.clip.scene);
     tile.style.setProperty('--glow',player.clip.glow);
-    tile.querySelector('.clip-title').textContent = player.clip.title;
-    tile.querySelector('.filename').textContent = player.clip.file;
+    tile.querySelector('.filename').textContent = player.name;
+    tile.querySelector('.total-time').textContent = ' / ' + formatTime(player.clip.length);
+    if (player.pending) tile.append(loadingIndicator(player.pending));
     const seekBar = tile.querySelector('.seek');
+    seekBar.disabled = Boolean(player.pending);
     seekBar.max = player.clip.length;
     seekBar.setAttribute('aria-label',player.clip.title + 'の再生位置');
     seekBar.addEventListener('input',() => {
@@ -529,6 +604,7 @@ function renderTiles() {
       if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key)) event.preventDefault();
     });
     const playback = tile.querySelector('.play-surface');
+    playback.disabled = Boolean(player.pending);
     playback.addEventListener('click',event => {
       if (event.detail === 0) return;
       togglePlayer(player);
@@ -563,39 +639,109 @@ function startingPosition(clip, mode, minutes) {
   if (mode === 'end') return Math.min(last, Math.max(0, clip.length - minutes * 60));
   return Math.floor(Math.random() * (Math.max(0,clip.length - 1800) + 1));
 }
-ui.launch.addEventListener('click', () => {
-  if (ui.launch.disabled) return;
+function showOpenMenu(show) {
+  const visible = show && !ui.reopen.disabled;
+  ui['open-menu'].hidden = !visible;
+  ui.launch.setAttribute('aria-expanded',String(visible));
+}
+const openOptions = ui['open-options'];
+openOptions.addEventListener('pointerenter', () => showOpenMenu(true));
+openOptions.addEventListener('pointerleave', () => showOpenMenu(false));
+openOptions.addEventListener('focusout', event => {
+  if (!openOptions.contains(event.relatedTarget)) showOpenMenu(false);
+});
+openOptions.addEventListener('keydown', event => {
+  if (event.key === 'ArrowDown' && !ui.reopen.disabled) {
+    event.preventDefault();
+    showOpenMenu(true);
+    (ui.fill.disabled ? ui.reopen : ui.fill).focus();
+  }
+  if (event.key === 'Escape' && !ui['open-menu'].hidden) {
+    event.preventDefault();
+    showOpenMenu(false);
+    ui.launch.focus();
+  }
+});
+function prepareTiles(kind, players, mode, minutes, preview = false) {
+  const current = { kind, preview };
+  const opening = kind === 'open';
+  const activeText = opening ? '読み込み中' : '移動中';
+  const limit = opening ? 5 : 1;
+  const delay = opening ? 360 : 130;
+  let next = 0;
+  let active = 0;
+  operation = current;
+  players.forEach((player, index) => {
+    player.playing = false;
+    player.opening = opening;
+    player.pending = index < limit ? activeText : '順番待ち';
+  });
+  render();
+  function runQueue() {
+    if (operation !== current) return;
+    current.preview = false;
+    while (active < limit && next < players.length) {
+      const player = players[next++];
+      if (!slots.includes(player)) continue;
+      player.pending = activeText;
+      active++;
+      setTimeout(() => {
+        if (operation !== current) return;
+        player.position = startingPosition(player.clip,mode,minutes);
+        player.pending = '';
+        player.opening = false;
+        active--;
+        runQueue();
+      },delay);
+    }
+    if (!active) operation = null;
+    render();
+  }
+  requestAnimationFrame(() => requestAnimationFrame(runQueue));
+}
+function openVideos(reopen) {
+  if (ui.launch.disabled || (!reopen && ui.fill.disabled)) return;
   const pattern = compileFilter();
   if (!pattern) { toggleSettings(true, false); ui.filter.focus(); return; }
-  const mode = ui.mode.value;
-  const minutes = ui.minutes.valueAsNumber;
-  const library = ui.library.value;
-  busy = true;
-  renderControls();
-  window.setTimeout(() => {
-    const used = new Set(occupied().map(player => player.clip.file));
-    const matching = libraryEntries(library).filter(({name,clip}) => pattern.test(name) && !used.has(clip.file));
-    const candidates = [...new Map(matching.map(({clip}) => [clip.file,clip])).values()];
-    let added = 0;
-    slots = slots.map(player => {
-      if (player || !candidates.length) return player;
-      const [clip] = candidates.splice(Math.floor(Math.random() * candidates.length),1);
-      added++;
-      return makePlayer(clip,startingPosition(clip,mode,minutes),true);
-    });
-    const empty = slots.length - occupied().length;
-    busy = false;
-    render();
-    notify(empty ? added + '枠を補完しました。未使用の候補が不足し、' + empty + '枠が空いています。' : added + '枠を補完しました。全ての枠が埋まりました。',empty > 0);
-  },280);
+  const used = new Set(reopen ? [] : occupied().map(player => player.clip.file));
+  const unique = new Map();
+  for (const entry of libraryEntries(preferences.library ?? 'all')) {
+    const file = entry.clip.file;
+    if (pattern.test(entry.name) && !used.has(file) && !unique.has(file)) unique.set(file,entry);
+  }
+  showOpenMenu(false);
+  const candidates = [...unique.values()];
+  if (!candidates.length) {
+    notify('開ける動画がありません。',true);
+    return;
+  }
+  notify('');
+  const players = [];
+  slots = slots.map(player => {
+    if (!reopen && player) return player;
+    if (!candidates.length) return null;
+    const [entry] = candidates.splice(Math.floor(Math.random() * candidates.length),1);
+    const opened = { ...entry, position:0, playing:false };
+    players.push(opened);
+    return opened;
+  });
+  prepareTiles('open',players,ui.mode.value,ui.minutes.valueAsNumber,reopen);
+}
+ui.launch.addEventListener('click', () => openVideos(false));
+ui.fill.addEventListener('click', () => openVideos(false));
+ui.reopen.addEventListener('click', () => openVideos(true));
+ui.move.addEventListener('click', () => {
+  if (ui.move.disabled) return;
+  notify('');
+  prepareTiles('move',occupied(),ui.mode.value,ui.minutes.valueAsNumber);
 });
 for (const field of layoutFields) field.addEventListener('input',() => {
   savePreference(field);
-  if (occupied().length || !dimsValid()) { renderControls(); return; }
+  if (operation || occupied().length || !dimsValid()) { renderControls(); return; }
   slots = Array(ui.cols.valueAsNumber * ui.rows.valueAsNumber).fill(null);
   render();
 });
-for (const field of [ui.library,ui.minutes,ui.mode,...seekFields]) field.addEventListener('input',() => {
+for (const field of [ui['video-folder'],ui.minutes,ui.mode,...seekFields]) field.addEventListener('input',() => {
   savePreference(field);
   renderControls();
 });
@@ -606,8 +752,8 @@ for (const [toolbarField, settingsField] of toolbarStartFields) {
     renderControls();
   });
 }
-seekbarSetting.addEventListener('change',() => {
-  savePreference(seekbarSetting);
+for (const setting of toggles) setting.addEventListener('change',() => {
+  savePreference(setting);
   renderControls();
 });
 function stepSeconds(field,direction) {
@@ -660,12 +806,12 @@ const playbackShortcuts = new Map([[' ',ui.toggle],['ArrowRight',ui.forward],['A
 document.addEventListener('keydown',event => {
   const action = playbackShortcuts.get(event.key);
   if (!action || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (event.target.closest('input:not(.seek), select, textarea, [contenteditable="true"]')) return;
+  if (event.target.closest('button, input:not(.seek), select, textarea, [contenteditable="true"]')) return;
   event.preventDefault();
   if (!action.disabled && !(event.key === ' ' && event.repeat)) action.click();
 });
-ui.clean.addEventListener('click',async () => {
-  busy = true;
+ui.clean.addEventListener('click',async event => {
+  operation = null;
   slots.fill(null);
   render();
   try {
@@ -673,11 +819,8 @@ ui.clean.addEventListener('click',async () => {
     notify('全ての枠を閉じました。配置を変更できます。');
   } catch {
     notify('全プレイヤーを終了しました。全画面を解除できませんでした。',true);
-  } finally {
-    busy = false;
-    renderControls();
   }
-  ui.launch.focus();
+  if (event.detail === 0) ui.launch.focus();
 });
 setInterval(() => {
   for (const player of occupied()) {
@@ -690,7 +833,7 @@ render();
 renderFilterHistory();
 new ResizeObserver(updateViewSize).observe(ui.tiles);
 new ResizeObserver(() => {
-  ui.controls.style.setProperty('--toolbar-height', ui.toolbar.offsetHeight + 'px');
+  document.body.style.setProperty('--toolbar-height', ui.toolbar.offsetHeight + 'px');
 }).observe(ui.toolbar);
 watchPixelRatio();
 </script>
