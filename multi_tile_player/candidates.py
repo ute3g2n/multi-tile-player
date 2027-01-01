@@ -9,8 +9,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".lnk"}
-SLGP_RAWPATH = 0x0004
+EXTENSIONS = (".mp4", ".mkv", ".avi", ".mov", ".lnk")
 LinkResolver = Callable[[Path], Path | None]
 
 
@@ -53,8 +52,9 @@ def _read_shell_link(path: Path) -> str:
         shell.CLSID_ShellLink, None, pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLink,
     )
     link.QueryInterface(pythoncom.IID_IPersistFile).Load(str(path))
-    # GetPath reads the saved path. Resolve can track or modify the shortcut.
-    target, _ = link.GetPath(SLGP_RAWPATH)
+    # Read the Windows path without tracking a moved target or saving the link.
+    # Let Shell Link expand Windows environment variables in the target.
+    target, _ = link.GetPath(0)
     return str(target)
 
 
@@ -75,11 +75,11 @@ def windows_link_target(path: Path) -> Path | None:
         pythoncom.CoUninitialize()
     if not target:
         return None
-    return path.absolute().parent / Path(os.path.expandvars(target))
+    return path.absolute().parent / Path(target)
 
 
 def _read_candidate(entry: Path, resolver: LinkResolver) -> Candidate | IssueReason | None:
-    is_link = entry.suffix.lower() == ".lnk"
+    is_link = entry.name.lower().endswith(".lnk")
     try:
         if not stat.S_ISREG(entry.stat().st_mode):
             return None
@@ -118,7 +118,7 @@ def scan_candidates(
     candidates: dict[str, Candidate] = {}
     issues: list[CandidateIssue] = []
     for entry in sorted(folder.iterdir(), key=lambda item: (item.name.casefold(), item.name)):
-        if entry.suffix.lower() not in EXTENSIONS or not pattern.search(entry.name):
+        if not entry.name.lower().endswith(EXTENSIONS) or not pattern.search(entry.name):
             continue
         result = _read_candidate(entry, resolver)
         if isinstance(result, Candidate):
