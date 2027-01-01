@@ -21,84 +21,77 @@
 
 /* Instrument (default): Geist, near-black and amber; dark first */
 :where(:root) {
-  --bg: #0b0d0c; --surface: #121614; --border: #1f2522; --border-bright: #5e6662;
-  --text: #e6ebe8; --text-dim: #919d97; --accent: #f2a93b; --accent-dim: rgba(242,169,59,.14);
-  --ok: #6fcf97; --warn: #e8c547; --risk: #ef6f5c; --info: #6cb6e0;
-  --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
+  --bg: light-dark(#f4f5f3, #0b0d0c); --surface: light-dark(#ffffff, #121614); --border: light-dark(#dfe3e0, #1f2522); --border-bright: light-dark(#888e8b, #5e6662);
+  --text: light-dark(#121614, #e6ebe8); --text-dim: light-dark(#545e59, #919d97); --accent: light-dark(#955700, #f2a93b); --accent-dim: light-dark(rgba(149,87,0,.12), rgba(242,169,59,.14));
+  --ok: light-dark(#1c7443, #6fcf97); --warn: light-dark(#7a5e00, #e8c547); --risk: light-dark(#b0341e, #ef6f5c); --info: light-dark(#1a6890, #6cb6e0);
+  --node-top: light-dark(var(--surface), color-mix(in srgb, var(--text) 7%, var(--surface))); --lift: light-dark(rgb(18 22 20 / .12), rgb(0 0 0 / .45));
   --font-body: 'Geist', 'Segoe UI', sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
   --font-display: var(--font-body); --display-weight: 600;
   --stage: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.5px) 0 0 / 20px 20px;
 }
-@media (prefers-color-scheme: light) {
-  :where(:root) {
-    --bg: #f4f5f3; --surface: #ffffff; --border: #dfe3e0; --border-bright: #888e8b;
-    --text: #121614; --text-dim: #545e59; --accent: #955700; --accent-dim: rgba(149,87,0,.12);
-    --ok: #1c7443; --warn: #7a5e00; --risk: #b0341e; --info: #1a6890;
-    --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
-  }
-}
 
 /* Blueprint: IBM Plex, blue-black, a 24px line grid on the stage, r-1 everywhere; dark first */
 :where(:root[data-register="blueprint"]) {
-  --bg: #0d1520; --surface: #132031; --border: #22324a; --border-bright: #596b87;
-  --text: #e3ecf5; --text-dim: #92a6bb; --accent: #ffb547; --accent-dim: rgba(255,181,71,.14);
-  --ok: #6fd3a0; --warn: #e8d36a; --risk: #ff7b6b; --info: #7cc0f0;
+  --bg: light-dark(#f2f6fa, #0d1520); --surface: light-dark(#ffffff, #132031); --border: light-dark(#d6e0ea, #22324a); --border-bright: light-dark(#818f9e, #596b87);
+  --text: light-dark(#0f1a26, #e3ecf5); --text-dim: light-dark(#4d6074, #92a6bb); --accent: light-dark(#a34700, #ffb547); --accent-dim: light-dark(rgba(163,71,0,.12), rgba(255,181,71,.14));
+  --ok: light-dark(#1c7443, #6fd3a0); --warn: light-dark(#776300, #e8d36a); --risk: light-dark(#b0341e, #ff7b6b); --info: light-dark(#145f99, #7cc0f0);
   --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --r-2: 4px;
   --stage: linear-gradient(color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 1px) 0 0 / 24px 24px;
 }
-@media (prefers-color-scheme: light) {
-  :where(:root[data-register="blueprint"]) {
-    --bg: #f2f6fa; --surface: #ffffff; --border: #d6e0ea; --border-bright: #818f9e;
-    --text: #0f1a26; --text-dim: #4d6074; --accent: #a34700; --accent-dim: rgba(163,71,0,.12);
-    --ok: #1c7443; --warn: #776300; --risk: #b0341e; --info: #145f99;
-  }
-}
 
 /* Paper: Newsreader headings over Atkinson Hyperlegible, ink blue; light first */
 :where(:root[data-register="paper"]) {
-  --bg: #f7f7f4; --surface: #ffffff; --border: #e3e3dc; --border-bright: #8e8e8a;
-  --text: #17191c; --text-dim: #575c63; --accent: #2c4cd0; --accent-dim: rgba(44,76,208,.12);
-  --ok: #1d7443; --warn: #836000; --risk: #b3301d; --info: #1b6a94;
-  --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  --bg: light-dark(#f7f7f4, #111316); --surface: light-dark(#ffffff, #181b1f); --border: light-dark(#e3e3dc, #262a30); --border-bright: light-dark(#8e8e8a, #62676c);
+  --text: light-dark(#17191c, #e8e8e3); --text-dim: light-dark(#575c63, #9ba1a9); --accent: light-dark(#2c4cd0, #93a6ff); --accent-dim: light-dark(rgba(44,76,208,.12), rgba(147,166,255,.14));
+  --ok: light-dark(#1d7443, #6cc492); --warn: light-dark(#836000, #e3b94d); --risk: light-dark(#b3301d, #f0806b); --info: light-dark(#1b6a94, #6fb8dc);
+  --node-top: light-dark(var(--surface), color-mix(in srgb, var(--text) 7%, var(--surface))); --lift: light-dark(rgb(18 22 20 / .12), rgb(0 0 0 / .45));
   --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI', sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
   --font-display: 'Newsreader', Georgia, serif; --display-weight: 500;
 }
-@media (prefers-color-scheme: dark) {
-  :where(:root[data-register="paper"]) {
-    --bg: #111316; --surface: #181b1f; --border: #262a30; --border-bright: #62676c;
-    --text: #e8e8e3; --text-dim: #9ba1a9; --accent: #93a6ff; --accent-dim: rgba(147,166,255,.14);
-    --ok: #6cc492; --warn: #e3b94d; --risk: #f0806b; --info: #6fb8dc;
-    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
-  }
-}
 
 /* Editorial: Instrument Serif display over Instrument Sans; light first */
 :where(:root[data-register="editorial"]) {
-  --bg: #fbfbf9; --surface: #f1f0ec; --border: #e2e0da; --border-bright: #8c8a85;
-  --text: #111111; --text-dim: #5a5853; --accent: #cc3418; --accent-dim: rgba(204,52,24,.12);
-  --ok: #1d7443; --warn: #836000; --risk: #a01d48; --info: #1b6a94;
-  --node-top: var(--surface); --lift: rgb(18 22 20 / .12); --halo: 22%;
+  --bg: light-dark(#fbfbf9, #0f0f0f); --surface: light-dark(#f1f0ec, #1a1a19); --border: light-dark(#e2e0da, #2b2a28); --border-bright: light-dark(#8c8a85, #696763);
+  --text: light-dark(#111111, #f2f0eb); --text-dim: light-dark(#5a5853, #a4a19b); --accent: light-dark(#cc3418, #ff6e50); --accent-dim: light-dark(rgba(204,52,24,.12), rgba(255,110,80,.14));
+  --ok: light-dark(#1d7443, #6cc492); --warn: light-dark(#836000, #e3b94d); --risk: light-dark(#a01d48, #f57fa2); --info: light-dark(#1b6a94, #7cb8e8);
+  --node-top: light-dark(var(--surface), color-mix(in srgb, var(--text) 7%, var(--surface))); --lift: light-dark(rgb(18 22 20 / .12), rgb(0 0 0 / .45));
   --font-body: 'Instrument Sans', 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --font-display: 'Instrument Serif', Georgia, serif; --display-weight: 400;
 }
+
+/* An explicit choice overrides the browser's color scheme for palette tokens and native controls. */
+:where(:root) { --halo: 22%; }
 @media (prefers-color-scheme: dark) {
-  :where(:root[data-register="editorial"]) {
-    --bg: #0f0f0f; --surface: #1a1a19; --border: #2b2a28; --border-bright: #696763;
-    --text: #f2f0eb; --text-dim: #a4a19b; --accent: #ff6e50; --accent-dim: rgba(255,110,80,.14);
-    --ok: #6cc492; --warn: #e3b94d; --risk: #f57fa2; --info: #7cb8e8;
-    --node-top: color-mix(in srgb, var(--text) 7%, var(--surface)); --lift: rgb(0 0 0 / .45); --halo: 32%;
-  }
+  :where(:root:not([data-ve-mode])) { --halo: 32%; }
 }
+:where(:root[data-ve-mode="light"]) { color-scheme: light; }
+:where(:root[data-ve-mode="dark"]) { color-scheme: dark; --halo: 32%; }
 
 /* base */
 html { font-size: 17px; }
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.6 var(--font-body); text-wrap: pretty; font-kerning: normal; font-synthesis: none; -webkit-font-smoothing: antialiased; }
+.ve-mode-toggle {
+  display: block;
+  justify-self: end;
+  margin-inline-start: auto;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--r-1);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--t-small);
+  cursor: pointer;
+}
+.ve-mode-toggle[aria-pressed="true"] { background: var(--accent-dim); border-color: var(--accent); }
+@media print { .ve-mode-toggle { display: none; } }
+
 ::selection { background: var(--accent-dim); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 main { max-width: 64rem; margin: 0 auto; padding: var(--s-8) var(--s-5); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-8); }
@@ -733,6 +726,31 @@ div.ve-sel { display: flex; gap: var(--s-1); padding: 0; box-shadow: none; } div
 // One block scope, so the kit's names never clash with a page's own script.
 {
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Use the browser's preference until the reader makes an explicit choice.
+const themeRoot = document.documentElement;
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const themeKey = 'visual-explainer-color-mode';
+const themeHost = document.querySelector('main > header') ?? document.querySelector('main') ?? document.body;
+const themeToggle = document.createElement('button');
+themeToggle.type = 'button';
+themeToggle.className = 've-mode-toggle';
+themeToggle.textContent = /^ja(?:-|$)/i.test(themeRoot.lang) ? 'ダークモード' : 'Dark mode';
+
+let savedMode;
+try { savedMode = localStorage.getItem(themeKey); } catch { /* Storage may be blocked for local files. */ }
+if (savedMode === 'light' || savedMode === 'dark') themeRoot.dataset.veMode = savedMode;
+const isDark = () => themeRoot.dataset.veMode ? themeRoot.dataset.veMode === 'dark' : systemDark.matches;
+const syncThemeButton = () => themeToggle.setAttribute('aria-pressed', String(isDark()));
+themeToggle.addEventListener('click', () => {
+  const mode = isDark() ? 'light' : 'dark';
+  themeRoot.dataset.veMode = mode;
+  syncThemeButton();
+  try { localStorage.setItem(themeKey, mode); } catch { /* The current page still switches. */ }
+});
+systemDark.addEventListener('change', syncThemeButton);
+syncThemeButton();
+themeHost.prepend(themeToggle);
 
 // Linked highlighting: hovering any [data-ref], or focusing a prose term or button, lights every element that shares a ref.
 // Hover wins while it lasts; when it ends, the focused element's selection comes back.
