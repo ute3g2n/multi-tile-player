@@ -185,23 +185,23 @@ ApplicationWindow {
                     KeyboardButton {
                         id: moveButton
                         objectName: "moveToStartButton"
+                        readonly property bool randomMode: root.settings.values.start_mode === "random"
                         text: root.grid.moving ? root.moveStatusText : "移動"
                         implicitWidth: Math.max(implicitContentWidth, movingText.width) + leftPadding + rightPadding
                         compact: true
                         grouped: true
                         accessibleLabel: root.grid.moving ? root.moveStatusText : "開いている動画を指定の開始位置へ移動"
                         hint: "指定の開始位置へ移動して一時停止"
-                        enabled: !root.grid.moving && !root.openingVideos
-                                 && root.grid.hasReadyTiles && root.settings.values.start_mode !== "random"
-                                 && root.settings.minutes_valid(toolbarMinutes.draftText)
-                                 && (!settingsButton.checked || root.settings.minutes_valid(panelMinutes.draftText))
+                        enabled: !root.grid.moving && !root.openingVideos && root.grid.hasReadyTiles
+                                 && (randomMode || (root.settings.minutes_valid(toolbarMinutes.draftText)
+                                     && (!settingsButton.checked || root.settings.minutes_valid(panelMinutes.draftText))))
                         TextMetrics {
                             id: movingText
                             font: moveButton.contentItem.font
                             text: root.moveStatusText
                         }
                         onClicked: {
-                            if (toolbarMinutes.commitDraft() && panelMinutes.commitDraft())
+                            if (randomMode || (toolbarMinutes.commitDraft() && panelMinutes.commitDraft()))
                                 root.grid.request_move(root.settings.values.start_mode, toolbarMinutes.draftText)
                         }
                     }

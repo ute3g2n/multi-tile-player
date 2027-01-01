@@ -12,7 +12,7 @@ from multi_tile_player.grid import (
     OPENING_QUEUED_ROLE,
     SLOT_ROLE,
 )
-from multi_tile_player.playback import TilePlayback
+from multi_tile_player.playback import TilePlayback, start_position
 
 pytestmark = pytest.mark.unit
 
@@ -174,6 +174,44 @@ def test_move_preview_exposes_all_targets_before_pausing_or_seeking(grid, monkey
     assert roles(MOVING_QUEUED_ROLE) == [False, False]
     second.notify("paused")
     assert not grid.moving and roles(MOVING_PENDING_ROLE) == [False, False]
+
+
+def test_random_move_draws_a_new_position_within_each_tiles_range(grid, monkeypatch):
+    assert grid.fill(videos(4), 2, 2, "from_start", 0) == 4
+    controllers = attach(grid, range(4))
+    picks = iter([12_345, 223_456, 98_765, 54_321])
+    bounds = []
+    seeks = []
+
+    def choose(low, high):
+        bounds.append((low, high))
+        return next(picks)
+
+    monkeypatch.setattr("multi_tile_player.grid.start_position",
+                        lambda duration, mode, minutes: start_position(duration, mode, minutes, choose))
+    for index, (tile, duration) in enumerate(zip(controllers, (1_920_000, 2_040_000, 1_800_000, 0), strict=True)):
+        tile.notify("paused")
+        monkeypatch.setattr(tile, "_duration", lambda duration=duration: duration)
+
+        def seek(target, *, pause=False, index=index):
+            seeks.append((index, target, pause))
+            return True
+
+        monkeypatch.setattr(tile, "seek", seek)
+
+    assert not grid.request_move("from_end", "invalid")
+    assert grid.request_move("random", "unused")
+    assert not seeks
+    assert not grid.request_move("random", "ignored")
+    grid.finish_move_preview()
+    assert grid.request_move("random", "")
+    grid.finish_move_preview()
+    assert bounds == [(0, 120_000), (0, 240_000)] * 2
+    assert seeks == [
+        (0, 12_345, True), (1, 223_456, True), (2, 0, True), (3, 0, True),
+        (0, 98_765, True), (1, 54_321, True), (2, 0, True), (3, 0, True),
+    ]
+    assert not grid.moving
 
 
 def test_move_dismisses_sync_failure_and_advances_to_next_tile(grid, monkeypatch):

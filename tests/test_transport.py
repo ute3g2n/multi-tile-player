@@ -8,7 +8,7 @@ from test_playback import FakePlayer
 from test_window import close
 
 from multi_tile_player.app import SettingsController, create_engine
-from multi_tile_player.playback import TilePlayback
+from multi_tile_player.playback import TilePlayback, start_position
 from multi_tile_player.settings import Settings, SettingsStore
 
 pytestmark = pytest.mark.qml
@@ -179,7 +179,6 @@ def test_seek_overlay_covers_labels_and_bottom_padding_without_moving_rail(trans
 def test_move_button_cues_existing_tiles_and_pauses_them(transport):
     window, grid, (first, second), (one, two), _ = transport
     button = item(window, "moveToStartButton")
-    assert not button.property("enabled")  # Random start has no fixed position.
     assert not item(window, "openButton").property("canFillVacancies")
     two.length = 240_000
     settings = window.property("settings")
@@ -209,6 +208,30 @@ def test_move_button_cues_existing_tiles_and_pauses_them(transport):
     assert (grid.tile_at(0), grid.tile_at(1)) == (first, second)
     grid.close_all()
     assert not button.property("enabled")
+
+
+def test_move_button_applies_random_positions_without_a_valid_minutes_draft(transport, monkeypatch):
+    window, grid, (first, second), (one, two), _ = transport
+    settings = window.property("settings")
+    button = item(window, "moveToStartButton")
+    minutes = item(window, "toolbarMinutesField")
+    one.length, two.length = 2_000_000, 1_800_000
+    draws = iter([50_000, 85_000])
+    monkeypatch.setattr("multi_tile_player.grid.start_position",
+                        lambda duration, mode, count: start_position(duration, mode, count, lambda _a, _b: next(draws)))
+
+    assert settings.update("start_mode", "from_start")
+    minutes.setProperty("text", "invalid")
+    assert not button.isEnabled()
+    assert settings.update("start_mode", "random")
+    assert not minutes.isEnabled() and button.isEnabled()
+    for target in (50_000, 85_000):
+        click_move(window, grid)
+        assert one.at == target and grid.moving
+        finish(one)
+        assert first.state == second.state == "paused" and two.at == 0
+        assert not grid.moving
+    assert (grid.tile_at(0), grid.tile_at(1)) == (first, second)
 
 
 def test_move_pauses_an_unseekable_tile_and_reports_it(transport):

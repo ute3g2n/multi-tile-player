@@ -190,12 +190,16 @@ class TileGrid(QAbstractListModel):
 
     @Slot(str, str, result=bool)
     def request_move(self, mode: str, draft: str) -> bool:
-        try:
-            minutes = integer(draft)
-        except ValueError:
+        if mode not in ("random", "from_start", "from_end") or self.busy or self.moving or self._preparing_move:
             return False
-        if mode not in ("from_start", "from_end") or minutes < 0 or self.busy or self.moving or self._preparing_move:
-            return False
+        minutes = 0
+        if mode != "random":
+            try:
+                minutes = integer(draft)
+            except ValueError:
+                return False
+            if minutes < 0:
+                return False
         slots = [slot for slot in self._slots if not slot.pending]
         if not slots:
             return False
