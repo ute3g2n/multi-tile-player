@@ -4,6 +4,7 @@ import random
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from PySide6.QtCore import QMetaObject, QObject, Property, QTimer, QUrl, Signal, SignalInstance, Slot
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer, QVideoFrame, QVideoSink
@@ -48,6 +49,7 @@ class Cue:
     target_ms: int
     next_state: str
     saw_tail_frame: bool = False
+    paused_preview: bool = False
 
 
 class TilePlayback(QObject):
@@ -181,7 +183,11 @@ class TilePlayback(QObject):
             self._fail("映像の出力先がありません。")
             return
         from_state = self._state
-        cue = Cue(target_ms, next_state)
+        paused_preview = next_state == "paused" and (
+            from_state == "paused" or (self._cue is not None and self._cue.paused_preview)
+        )
+        self._cancel_cue()
+        cue = Cue(target_ms, next_state, paused_preview=paused_preview)
         self._cue = cue
         self._state = "seeking"
         self._frame_visible = False
@@ -195,7 +201,7 @@ class TilePlayback(QObject):
         position = max(0, target_ms - END_PREROLL_MS) if next_state == "ended" else target_ms
         if from_state != "loading" or position:
             player.setPosition(position)
-        if self._cue is cue:
+        if self._cue is cue and not paused_preview:
             player.play()
 
     @Slot(QVideoFrame)
@@ -223,7 +229,9 @@ class TilePlayback(QObject):
         self._cancel_cue()
         self._frame_visible = True
         self._state = cue.next_state
-        if cue.next_state != "playing" and not already_stopped:
+        if cue.next_state == "playing" and cue.paused_preview:
+            player.play()
+        elif cue.next_state != "playing" and not already_stopped:
             player.pause()
         if player is self._player:
             player.audioOutput().setMuted(False)
@@ -250,16 +258,26 @@ class TilePlayback(QObject):
 
     @Slot()
     def toggle(self) -> None:
+        self.set_playing(not self.wants_playback())
+
+    def wants_playback(self) -> bool:
+        return self._state == "playing" or (self._cue is not None and self._cue.next_state == "playing")
+
+    def set_playing(self, playing: bool) -> None:
         player = self._player
         if player is None:
             return
-        if self._state == "ended":
+        if self._cue is not None:
+            if self._cue.next_state != "ended":
+                self._cue.next_state = "playing" if playing else "paused"
+            return
+        if playing and self._state == "ended":
             self._begin_cue(player, 0, "playing")
             return
-        if self._state == "playing":
+        if not playing and self._state == "playing":
             self._state = "paused"
             player.pause()
-        elif self._state == "paused":
+        elif playing and self._state == "paused":
             self._state = "playing"
             player.play()
         else:
@@ -270,7 +288,7 @@ class TilePlayback(QObject):
     @Slot(float, result=bool)
     def seek(self, position_ms: float) -> bool:
         player = self._player
-        if player is None or self._state not in ("playing", "paused", "ended"):
+        if player is None or self._state not in ("playing", "paused", "ended", "seeking"):
             return False
         duration = self._duration()
         if not player.isSeekable() or duration <= 0:
@@ -278,11 +296,27 @@ class TilePlayback(QObject):
             self.changed.emit()
             return False
         target = max(0, min(int(position_ms), duration - 1))
-        state = "playing" if self._state == "playing" else "paused"
+        state = "playing" if self.wants_playback() else "paused"
         if target == duration - 1:
             state = "ended"
+        elif self._cue is None and self._frame_visible and target == player.position():
+            return True
         self._begin_cue(player, target, state)
         return True
+
+    def relative_target(self, delta_ms: int, pending_ms: int | None = None) -> int:
+        if pending_ms is not None:
+            current = pending_ms
+        elif self._cue is not None:
+            current = self._cue.target_ms
+        elif self._state == "ended":
+            current = self._duration()
+        else:
+            current = int(cast(float, self.positionMs))
+        return max(0, min(current + delta_ms, self._duration()))
+
+    def seek_relative(self, delta_ms: int) -> bool:
+        return self.seek(self.relative_target(delta_ms))
 
     def _release(self) -> None:
         self._cancel_cue()

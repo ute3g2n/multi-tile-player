@@ -10,11 +10,13 @@ from typing import Any
 from PySide6.QtCore import QObject, Property, QStandardPaths, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickWindow
 
 from .candidates import CandidateScan, scan_candidates
 from .grid import TileGrid
 from .playback import TilePlayback
-from .settings import Settings, SettingsStore, integer, valid_filter
+from .settings import Settings, SettingsStore, integer, positive_seconds, valid_filter
+from .transport_keys import TransportKeys
 
 NUMERIC_FIELDS = {"cols", "rows", "minutes", "seek_seconds", "wheel_seconds"}
 
@@ -103,6 +105,19 @@ class SettingsController(QObject):
     def filter_valid(self, expression: str) -> bool:
         return valid_filter(expression)
 
+    @Slot(str, result=bool)
+    def seconds_valid(self, draft: str) -> bool:
+        return positive_seconds(draft) is not None
+
+    @Slot(str, str, int, result=bool)
+    def step_seconds(self, field: str, draft: str, direction: int) -> bool:
+        if field not in ("seek_seconds", "wheel_seconds") or direction not in (-1, 1):
+            return False
+        seconds = positive_seconds(draft)
+        if seconds is None:
+            seconds = getattr(self._settings, field)
+        return self.update(field, max(1, seconds + direction * 5))
+
     @Property(bool, notify=openingChanged)
     def opening(self) -> bool:
         return self._opening
@@ -181,6 +196,9 @@ def create_engine(store: SettingsStore) -> QQmlApplicationEngine:
     controller = SettingsController(store, engine)
     engine.setInitialProperties({"settings": controller, "grid": controller.grid})
     engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().with_name("Main.qml"))))
+    for window in engine.rootObjects():
+        if isinstance(window, QQuickWindow):
+            TransportKeys(window, controller.grid)
     return engine
 
 

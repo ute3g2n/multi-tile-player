@@ -6,13 +6,15 @@ from dataclasses import dataclass
 from itertools import islice
 from typing import Any, cast
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, QPersistentModelIndex, Property, Qt, Signal, Slot
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QObject, QPersistentModelIndex, Property, Qt, QTimer, Signal, Slot
 
 from .candidates import Candidate
 from .playback import TilePlayback
+from .settings import positive_seconds
 
 SLOT_ROLE = Qt.ItemDataRole.UserRole + 1
 CONTROLLER_ROLE = SLOT_ROLE + 1
+WHEEL_DETENT = 120
 Sample = Callable[[Sequence[Candidate], int], list[Candidate]]
 
 
@@ -26,11 +28,13 @@ class Reservation:
     attached: bool = False
     started: bool = False
     pending: bool = True
+    wheel_angle: int = 0
 
 
 class TileGrid(QAbstractListModel):
     changed = Signal()
     dimensionsChanged = Signal()
+    transportMessageChanged = Signal()
 
     def __init__(
         self, parent: QObject | None = None,
@@ -42,6 +46,12 @@ class TileGrid(QAbstractListModel):
         self._sample = sample
         self._slots: list[Reservation] = []
         self._messages: list[str] = []
+        self._transport_message = ""
+        self._group_seeks: dict[Reservation, int] = {}
+        self._active_seek: Reservation | None = None
+        self._seek_dispatch = QTimer(self)
+        self._seek_dispatch.setSingleShot(True)
+        self._seek_dispatch.timeout.connect(self._dispatch_seek)
         self._mutating = False
         self._deferred_end = False
         self._deferred_removals: dict[Reservation, str] = {}
@@ -74,6 +84,83 @@ class TileGrid(QAbstractListModel):
     @Property(str, notify=changed)
     def message(self) -> str:
         return " ／ ".join(self._messages)
+
+    @Property(str, notify=transportMessageChanged)
+    def transportMessage(self) -> str:
+        return self._transport_message
+
+    def _report_transport(self, message: str) -> None:
+        if message != self._transport_message:
+            self._transport_message = message
+            self.transportMessageChanged.emit()
+
+    @Slot()
+    def toggle_all(self) -> None:
+        tiles = [slot.tile for slot in self._slots if not slot.pending]
+        playing = not any(tile.wants_playback() for tile in tiles)
+        for tile in tiles:
+            tile.set_playing(playing)
+
+    @Slot(str, int)
+    def seek_all(self, draft: str, direction: int) -> None:
+        seconds = positive_seconds(draft)
+        if seconds is None or direction not in (-1, 1):
+            return
+        self._report_transport("")
+        delta = direction * seconds * 1000
+        for slot in self._slots:
+            if not slot.pending:
+                self._group_seeks[slot] = slot.tile.relative_target(delta, self._group_seeks.get(slot))
+        if not self._seek_dispatch.isActive():
+            self._dispatch_seek()
+
+    def _dispatch_seek(self) -> None:
+        if self._active_seek is not None:
+            return
+        while self._group_seeks and self._active_seek is None:
+            slot = next(iter(self._group_seeks))
+            target = self._group_seeks.pop(slot)
+            if slot not in self._slots:
+                continue
+            self._active_seek = slot
+            if not slot.tile.seek(target):
+                message = f"{slot.tile.name}: シークできません。"
+                self._report_transport(" ／ ".join(filter(None, (self._transport_message, message))))
+                self._active_seek = None
+            elif self._active_seek is slot and slot.tile.state != "seeking":
+                self._active_seek = None
+            if self._seek_dispatch.isActive():
+                return
+
+    def _finish_seek(self, slot: Reservation) -> None:
+        if self._active_seek is slot:
+            self._active_seek = None
+            # Let the current decoder and its frame handler return before
+            # asking the next backend to seek.
+            if self._group_seeks:
+                self._seek_dispatch.start(0)
+
+    @Slot(int, int, str, result=bool)
+    def wheel_tile(self, number: int, angle: int, draft: str) -> bool:
+        slot = self._at(number)
+        if slot is None or slot.pending or not angle:
+            return False
+        seconds = positive_seconds(draft)
+        if seconds is None:
+            slot.wheel_angle = 0
+            return True
+        total = slot.wheel_angle + angle
+        steps, remaining = divmod(abs(total), WHEEL_DETENT)
+        sign = 1 if total >= 0 else -1
+        slot.wheel_angle = sign * remaining
+        if steps:
+            delta = -sign * steps * seconds * 1000
+            if slot in self._group_seeks:
+                self._group_seeks[slot] = slot.tile.relative_target(delta, self._group_seeks[slot])
+                return True
+            moved = slot.tile.seek_relative(delta)
+            self._report_transport("" if moved else f"{slot.tile.name}: シークできません。")
+        return True
 
     def can_fill(self, capacity: int) -> bool:
         return not self.busy and len(self._slots) < capacity
@@ -159,6 +246,8 @@ class TileGrid(QAbstractListModel):
     def _tile_changed(self, slot: Reservation) -> None:
         if slot not in self._slots:
             return
+        if slot.tile.state != "seeking":
+            self._finish_seek(slot)
         if slot.tile.state == "failed":
             self._remove(slot, cast(str, slot.tile.message))
         elif slot.pending and slot.tile.state in ("playing", "paused", "ended"):
@@ -175,6 +264,8 @@ class TileGrid(QAbstractListModel):
         self._mutating = True
         self.beginRemoveRows(QModelIndex(), row, row)
         self._slots.pop(row)
+        self._group_seeks.pop(slot, None)
+        self._finish_seek(slot)
         slot.tile.close()
         slot.tile.deleteLater()
         self.endRemoveRows()
@@ -215,6 +306,10 @@ class TileGrid(QAbstractListModel):
             self._deferred_end = True
             return
         self._messages.clear()
+        self._report_transport("")
+        self._group_seeks.clear()
+        self._active_seek = None
+        self._seek_dispatch.stop()
         if self._slots:
             self._mutating = True
             self.beginRemoveRows(QModelIndex(), 0, len(self._slots) - 1)

@@ -46,6 +46,7 @@ def wheel(window, slot, dy, dx=0, *, inverted=False, pixels=QPoint()):
 def finish(player):
     start = player.at // 33 * 33
     player.frame(start, start + 33)
+    QCoreApplication.processEvents()
 
 
 @pytest.fixture

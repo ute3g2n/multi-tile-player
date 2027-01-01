@@ -43,6 +43,14 @@ def integer(value: object) -> int:
     raise ValueError("整数を入力してください。")
 
 
+def positive_seconds(value: str) -> int | None:
+    try:
+        seconds = integer(value)
+    except ValueError:
+        return None
+    return seconds if seconds > 0 else None
+
+
 def normalized(raw: dict[str, Any], *, legacy: bool = False) -> Settings:
     defaults = Settings()
     values: dict[str, Any] = {}
