@@ -6,11 +6,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from PySide6.QtCore import QMetaObject, QObject, Property, QTimer, QUrl, Signal, SignalInstance, Slot
+from PySide6.QtCore import QMetaObject, QObject, Property, Qt, QTimer, QUrl, Signal, SignalInstance, Slot
 from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer, QVideoFrame, QVideoSink
 
 MINUTE_MS = 60_000
-LOAD_TIMEOUT_MS = 8000
+OPEN_TIMEOUT_MS = 20_000
+SEEK_TIMEOUT_MS = 8_000
 END_PREROLL_MS = 300
 FRAME_TOLERANCE_MS = 150
 SEEK_PREROLL_MARGIN_MS = 1000
@@ -68,6 +69,10 @@ class Cue:
     completing_pause: bool = False
     waiting_for_pause: bool = False
 
+    @property
+    def timeout_ms(self) -> int:
+        return OPEN_TIMEOUT_MS if self.opening else SEEK_TIMEOUT_MS
+
 
 class TilePlayback(QObject):
     changed = Signal()
@@ -93,6 +98,7 @@ class TilePlayback(QObject):
         self._video_duration = 0
         self._restoring_move = False
         self._timeout = QTimer(self)
+        self._timeout.setTimerType(Qt.TimerType.PreciseTimer)
         self._timeout.setSingleShot(True)
         self._timeout.timeout.connect(self._timed_out)
 
@@ -158,7 +164,7 @@ class TilePlayback(QObject):
         player.durationChanged.connect(lambda _: self._notify_player(player, self.changed))
         player.positionChanged.connect(lambda _: self._notify_player(player, self.positionChanged))
         self._state = "loading"
-        self._timeout.start(LOAD_TIMEOUT_MS)
+        self._timeout.start(OPEN_TIMEOUT_MS)
         self.changed.emit()
         if player is self._player:
             player.setSource(QUrl.fromLocalFile(str(path.absolute())))
@@ -229,7 +235,7 @@ class TilePlayback(QObject):
         self._state = "seeking"
         self._frame_visible = False
         player.audioOutput().setMuted(True)
-        self._timeout.start(LOAD_TIMEOUT_MS)
+        self._timeout.start(cue.timeout_ms)
         sink.videoFrameChanged.connect(self._on_frame)
         self.changed.emit()
         if self._cue is not cue:
@@ -279,7 +285,7 @@ class TilePlayback(QObject):
             if self._cue is not cue or self._player is not player:
                 return
             cue.correction_pending = False
-            self._timeout.start(LOAD_TIMEOUT_MS + cue.target_ms - cue.seek_ms)
+            self._timeout.start(cue.timeout_ms + cue.target_ms - cue.seek_ms)
             player.setPosition(cue.seek_ms)
             if self._cue is cue:
                 cue.paused_preview = False
@@ -321,7 +327,19 @@ class TilePlayback(QObject):
             self._fail(message or "動画を再生できませんでした。")
 
     def _timed_out(self) -> None:
-        self._fail("動画の読み込みまたはシークがタイムアウトしました。")
+        cue = self._cue
+        if self._state == "loading":
+            phase = "動画の読み込み"
+        elif cue is not None:
+            if cue.waiting_for_pause:
+                phase = "一時停止待ち"
+            elif cue.opening:
+                phase = "開始位置へのシーク"
+            else:
+                phase = "シーク"
+        else:
+            return
+        self._fail(f"{phase}がタイムアウトしました。")
 
     def _fail(self, reason: str) -> None:
         if self._restoring_move:

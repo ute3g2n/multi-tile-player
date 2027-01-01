@@ -223,10 +223,14 @@ ApplicationWindow {
                             openChoices.close()
                             if (!toolbarMinutes.commitDraft() || !panelMinutes.commitDraft())
                                 return
-                            const opened = reopen ? root.settings.reopen_tiles(filterSetting.draftText)
-                                                  : root.settings.open_tiles(filterSetting.draftText)
-                            if (opened)
+                            if (reopen)
+                                root.settings.request_reopen(filterSetting.draftText)
+                            else if (root.settings.open_tiles(filterSetting.draftText))
                                 filterSetting.resetDraft()
+                        }
+                        Connections {
+                            target: root.settings
+                            function onReopenSucceeded(): void { filterSetting.resetDraft() }
                         }
                         onClicked: openVideos(false)
                         onHoveredChanged: {
@@ -456,6 +460,7 @@ ApplicationWindow {
                 required property int slotNumber
                 required property var tileController
                 required property bool openingPending
+                required property bool openingQueued
                 objectName: "playbackTile_" + slotNumber
                 x: (slotNumber % tileGrid.gridColumns) * (tileGrid.tileWidth + tileGrid.gap)
                 y: Math.floor(slotNumber / tileGrid.gridColumns) * (tileGrid.tileHeight + tileGrid.gap)
@@ -515,27 +520,10 @@ ApplicationWindow {
                     wrapMode: Text.Wrap
                     color: "white"
                 }
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 4
-                    visible: assignedTile.openingPending
-                    BusyIndicator {
-                        objectName: "tileLoading_" + assignedTile.slotNumber
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: Math.min(32, assignedTile.width, assignedTile.height)
-                        height: width
-                        padding: 0
-                        running: assignedTile.openingPending && assignedTile.visible
-                        palette.dark: root.palette.highlight
-                        Accessible.name: "読み込み中"
-                    }
-                    Label {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        visible: assignedTile.width >= 88 && assignedTile.height >= 62
-                        text: "読み込み中…"
-                        color: root.palette.windowText
-                        font.pixelSize: 11
-                    }
+                TileLoading {
+                    indicatorName: "tileLoading_" + assignedTile.slotNumber
+                    queued: assignedTile.openingQueued
+                    visible: assignedTile.openingPending && !root.settings.reopenPreview
                 }
                 Item {
                     id: controls
@@ -674,6 +662,80 @@ ApplicationWindow {
                 }
                 }
             }
+        }
+    }
+
+    Item {
+        anchors.fill: tileGrid
+        visible: root.settings.reopenPreview
+        z: tileGrid.z + 1
+
+        Repeater {
+            model: root.settings.reopenPreview && tileGrid.tileWidth >= 3 && tileGrid.tileHeight >= 3
+                   ? tileGrid.gridRows * tileGrid.gridColumns : 0
+            delegate: Rectangle {
+                required property int index
+                x: (index % tileGrid.gridColumns) * (tileGrid.tileWidth + tileGrid.gap)
+                y: Math.floor(index / tileGrid.gridColumns) * (tileGrid.tileHeight + tileGrid.gap)
+                width: tileGrid.tileWidth
+                height: tileGrid.tileHeight
+                color: "#99151c23"
+
+                MouseArea { anchors.fill: parent }
+
+                TileLoading { indicatorName: "reopenLoading_" + index }
+            }
+        }
+    }
+
+    component TileLoading: Column {
+        id: loading
+        required property string indicatorName
+        property bool queued: false
+        readonly property string status: queued ? "順番待ち" : "読み込み中"
+        anchors.centerIn: parent
+        spacing: 4
+        BusyIndicator {
+            id: spinner
+            objectName: loading.indicatorName
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(32, loading.parent.width, loading.parent.height)
+            height: width
+            padding: 0
+            running: loading.visible
+            Accessible.name: loading.status
+            contentItem: Item {
+                id: wheel
+                RotationAnimator on rotation {
+                    from: 0
+                    to: 360
+                    duration: 1000
+                    loops: Animation.Infinite
+                    running: spinner.running
+                }
+                Repeater {
+                    model: 8
+                    Rectangle {
+                        required property int index
+                        readonly property real angle: index * Math.PI / 4
+                        x: (wheel.width - width) / 2 + wheel.width * 0.34 * Math.cos(angle)
+                        y: (wheel.height - height) / 2 + wheel.height * 0.34 * Math.sin(angle)
+                        width: wheel.width / 7
+                        height: width
+                        radius: width / 2
+                        color: root.palette.highlight
+                        opacity: (index + 2) / 9
+                    }
+                }
+            }
+        }
+        Label {
+            objectName: loading.indicatorName + "_status"
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: loading.parent.width >= 88 && loading.parent.height >= 62
+            text: loading.status
+            color: root.palette.windowText
+            font.pixelSize: 11
         }
     }
 

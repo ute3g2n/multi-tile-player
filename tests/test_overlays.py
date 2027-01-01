@@ -3,7 +3,7 @@ from collections.abc import Callable
 import pytest
 from PySide6.QtCore import QCoreApplication, QPoint, QSize, Qt
 from PySide6.QtMultimedia import QMediaPlayer, QVideoFrame, QVideoFrameFormat
-from PySide6.QtTest import QTest
+from PySide6.QtTest import QSignalSpy, QTest
 from test_playback import FakePlayer
 from test_transport import click, item, point
 from test_transport import transport as transport_fixture
@@ -78,8 +78,9 @@ def test_open_loading_waits_for_the_selected_frame_and_disables_open_actions(tra
     assert "タイムアウト" in item(window, "applicationMessage").property("text")
 
 
-def test_reopen_and_refill_show_loading_only_on_reserved_tiles(transport):
+def test_reopen_preview_renders_before_scan_and_close(transport, monkeypatch):
     window, grid, (first, second), _, _ = transport
+    settings = window.property("settings")
     grid.close_tile(0)
     click(window, "openButton")
     assert item(window, "tileLoading_0").property("running")
@@ -92,7 +93,37 @@ def test_reopen_and_refill_show_loading_only_on_reserved_tiles(transport):
     QTest.mouseMove(window, QPoint(20, 2))
     QTest.mouseMove(window, point(item(window, "openButton")))
     until(item(window, "reopenAllMenuItem").isVisible)
-    click(window, "reopenAllMenuItem")
+    stages = []
+    frames = QSignalSpy(window.afterFrameEnd)
+    frames_at_acceptance = []
+    scan = settings.open_candidates
+    close_all = grid.close_all
+
+    def observe(stage):
+        stages.append(stage)
+        assert frames.count() > frames_at_acceptance[0]
+        assert item(window, "reopenLoading_0").property("running")
+        assert item(window, "reopenLoading_1").property("running")
+        assert grid.tile_at(1) is second
+        assert not settings.request_reopen("")
+
+    def scan_with_preview(expression):
+        observe("scan")
+        return scan(expression)
+
+    def close_with_preview():
+        observe("close")
+        close_all()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(settings, "open_candidates", scan_with_preview)
+        patch.setattr(grid, "close_all", close_with_preview)
+        click(window, "reopenAllMenuItem")
+        assert not stages and settings.reopenPreview
+        assert item(window, "reopenLoading_0").property("running")
+        frames_at_acceptance.append(frames.count())
+        until(lambda: not settings.reopenPreview)
+    assert stages == ["scan", "close"]
     assert item(window, "tileLoading_0").property("running")
     assert item(window, "tileLoading_1").property("running")
     assert grid.tile_at(1) is not second
@@ -100,6 +131,29 @@ def test_reopen_and_refill_show_loading_only_on_reserved_tiles(transport):
     click(window, "endAllButton")
     assert grid.occupied == 0
     assert item(window, "openButton").property("text") == "開く"
+
+
+def test_reopen_preview_clears_after_scan_error_or_cancellation(transport, monkeypatch):
+    window, grid, (first, second), _, _ = transport
+    settings = window.property("settings")
+    scans = []
+
+    def denied(*args):
+        scans.append(True)
+        raise PermissionError
+
+    monkeypatch.setattr("multi_tile_player.app.scan_candidates", denied)
+    assert settings.request_reopen("")
+    until(lambda: not settings.opening)
+    assert scans == [True] and not settings.reopenPreview
+    assert (grid.tile_at(0), grid.tile_at(1)) == (first, second)
+    assert "アクセスが拒否" in item(window, "applicationMessage").property("text")
+
+    assert settings.request_reopen("")
+    settings.close_all()
+    QTest.qWait(50)
+    assert not settings.reopenPreview and not settings.opening
+    assert scans == [True] and not grid.occupied
 
 
 def test_toolbar_pin_is_saved_and_restored(transport):
@@ -148,6 +202,7 @@ def test_open_hover_offers_reopening_when_every_slot_is_filled(transport):
     QTest.qWait(220)
     assert reopen.isVisible()
     click(window, "reopenAllMenuItem")
+    until(lambda: grid.tile_at(0) is not first)
     assert grid.occupied == 2
     assert grid.tile_at(0) is not first and grid.tile_at(1) is not second
     assert not reopen.isVisible()
@@ -166,6 +221,7 @@ def test_open_menu_keyboard_space_activates_the_focused_action(transport):
     reopen = item(window, "reopenAllMenuItem")
     until(reopen.hasActiveFocus)
     QTest.keyClick(window, Qt.Key.Key_Space)
+    until(lambda: grid.tile_at(0) is not first)
     assert grid.occupied == 2
     assert grid.tile_at(0) is not first and grid.tile_at(1) is not second
 

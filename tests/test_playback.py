@@ -163,6 +163,32 @@ def test_opens_paused_at_the_requested_frame_then_retains_on_end_and_replays(pla
     assert not player.videoSink() and not player.audioOutput()
 
 
+@pytest.mark.parametrize(("phase", "message"), [
+    ("load", "動画の読み込み"),
+    ("seek", "開始位置へのシーク"),
+    ("pause", "一時停止待ち"),
+])
+def test_open_timeout_has_a_twenty_second_budget_and_reports_the_phase(playback, monkeypatch, phase, message):
+    controller, players = playback
+    assert controller.open_media(Path("test.mkv"), "test", "from_start", 1)
+    player = players[-1]
+    assert controller._timeout.isActive()
+    assert controller._timeout.interval() == 20_000
+    if phase != "load":
+        controller._timeout.start(1)
+        player.loaded()
+        assert controller._timeout.interval() == 20_000
+    if phase == "pause":
+        monkeypatch.setattr(player, "playbackState", lambda: player.PlaybackState.PlayingState)
+        controller._timeout.start(1)
+        player.frame(60_000, 60_033)
+        assert controller._timeout.interval() == 1
+        assert not controller.frameVisible
+    controller._timeout.timeout.emit()
+    assert controller.state == "failed"
+    assert controller.message == f"test: {message}がタイムアウトしました。"
+
+
 def test_seek_when_paused_and_seek_to_end_then_replay(playback):
     controller, players = playback
     controller.open_media(Path("test.mkv"), "test", "random", 0)

@@ -7,7 +7,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QObject, Property, QStandardPaths, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Property, QStandardPaths, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
@@ -41,6 +41,7 @@ class SettingsController(QObject):
     errorChanged = Signal()
     candidateStatusChanged = Signal()
     openingChanged = Signal()
+    reopenSucceeded = Signal()
 
     def __init__(
         self, store: SettingsStore, parent: QObject | None = None,
@@ -54,6 +55,8 @@ class SettingsController(QObject):
         self._candidate_status = ""
         self._opening = False
         self._open_cancelled = False
+        self._pending_reopen: str | None = None
+        self._reopen_preview = False
         self.grid = TileGrid(self, player_factory=tile_factory)
         self.grid.dimensionsChanged.connect(self.changed.emit)
 
@@ -148,6 +151,38 @@ class SettingsController(QObject):
     def opening(self) -> bool:
         return self._opening
 
+    @Property(bool, notify=openingChanged)
+    def reopenPreview(self) -> bool:
+        return self._reopen_preview
+
+    @Slot(str, result=bool)
+    def request_reopen(self, expression: str) -> bool:
+        if self._opening or self.grid.busy or not self.grid.hasReadyTiles:
+            return False
+        self._opening = True
+        self._open_cancelled = False
+        self._pending_reopen = expression
+        self._reopen_preview = True
+        self.openingChanged.emit()
+        return True
+
+    @Slot()
+    def finish_reopen_preview(self) -> None:
+        expression, self._pending_reopen = self._pending_reopen, None
+        if expression is not None and self._complete_open(expression, reopen=True):
+            self.reopenSucceeded.emit()
+
+    def arm_reopen_preview(self, window: QQuickWindow) -> None:
+        if self._pending_reopen is None:
+            return
+        # afterAnimating runs on the GUI thread before syncing this frame.
+        # Execute the open on the GUI thread only after that frame ends.
+        delivery = Qt.ConnectionType(
+            Qt.ConnectionType.QueuedConnection.value | Qt.ConnectionType.SingleShotConnection.value
+            | Qt.ConnectionType.UniqueConnection.value,
+        )
+        window.afterFrameEnd.connect(self.finish_reopen_preview, delivery)
+
     @Slot(str, result=bool)
     def open_tiles(self, expression: str) -> bool:
         return self._open_tiles(expression, reopen=False)
@@ -167,8 +202,11 @@ class SettingsController(QObject):
             return False
         self._opening = True
         self._open_cancelled = False
+        self.openingChanged.emit()
+        return self._complete_open(expression, reopen=reopen)
+
+    def _complete_open(self, expression: str, *, reopen: bool) -> bool:
         try:
-            self.openingChanged.emit()
             if self._open_cancelled:
                 return False
             scanned = self.open_candidates(expression)
@@ -187,12 +225,20 @@ class SettingsController(QObject):
             return not self._open_cancelled
         finally:
             self._opening = False
+            self._reopen_preview = False
             self.openingChanged.emit()
 
     @Slot()
     def close_all(self) -> None:
         self._open_cancelled = self._opening
-        self.grid.close_all()
+        if self._pending_reopen is not None:
+            self._pending_reopen = None
+            self._opening = False
+            self._reopen_preview = False
+            self.grid.close_all()
+            self.openingChanged.emit()
+        else:
+            self.grid.close_all()
 
     def _set_error(self, message: str) -> None:
         if message != self._error:
@@ -249,6 +295,8 @@ def create_engine(store: SettingsStore, *, taskbar: Taskbar | None = None) -> QQ
         if isinstance(window, QQuickWindow):
             TransportKeys(window, controller.grid)
             presentation.attach(window)
+
+            window.afterAnimating.connect(lambda window=window: controller.arm_reopen_preview(window))
     return engine
 
 

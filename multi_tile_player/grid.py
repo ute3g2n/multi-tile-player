@@ -16,6 +16,8 @@ from .settings import integer, positive_seconds
 SLOT_ROLE = Qt.ItemDataRole.UserRole + 1
 CONTROLLER_ROLE = SLOT_ROLE + 1
 OPENING_PENDING_ROLE = CONTROLLER_ROLE + 1
+OPENING_QUEUED_ROLE = OPENING_PENDING_ROLE + 1
+MAX_CONCURRENT_OPENS = 5
 WHEEL_DETENT = 120
 Sample = Callable[[Sequence[Candidate], int], list[Candidate]]
 
@@ -53,6 +55,10 @@ class TileGrid(QAbstractListModel):
         self._factory = player_factory
         self._sample = sample
         self._slots: list[Reservation] = []
+        self._dispatching_open = False
+        self._open_dispatch = QTimer(self)
+        self._open_dispatch.setSingleShot(True)
+        self._open_dispatch.timeout.connect(self._dispatch_open)
         self._messages: list[str] = []
         self._transport_message = ""
         self._group_seeks: dict[Reservation, SeekRequest] = {}
@@ -74,6 +80,7 @@ class TileGrid(QAbstractListModel):
             SLOT_ROLE: b"slotNumber",
             CONTROLLER_ROLE: b"tileController",
             OPENING_PENDING_ROLE: b"openingPending",
+            OPENING_QUEUED_ROLE: b"openingQueued",
         }
 
     def data(self, index: QModelIndex | QPersistentModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
@@ -86,6 +93,8 @@ class TileGrid(QAbstractListModel):
             return slot.tile
         if role == OPENING_PENDING_ROLE:
             return slot.pending
+        if role == OPENING_QUEUED_ROLE:
+            return slot.pending and not slot.started
         return None
 
     @Property(int, notify=changed)
@@ -290,8 +299,7 @@ class TileGrid(QAbstractListModel):
         if new_layout and self._slots:
             self.dimensionsChanged.emit()
         self.changed.emit()
-        for slot in added:
-            self._start(slot)
+        self._dispatch_open()
         return count
 
     @Slot(QObject, QObject)
@@ -301,16 +309,38 @@ class TileGrid(QAbstractListModel):
             return
         slot.tile.attach_output(output)
         slot.attached = True
-        if not self._mutating:
-            self._start(slot)
+        if not self._open_dispatch.isActive():
+            self._dispatch_open()
 
-    def _start(self, slot: Reservation) -> None:
-        if slot not in self._slots or not slot.attached or slot.started:
+    def _dispatch_open(self) -> None:
+        if self._mutating or self._dispatching_open:
             return
+        self._dispatching_open = True
+        try:
+            while sum(slot.started and slot.pending for slot in self._slots) < MAX_CONCURRENT_OPENS:
+                slot = next((slot for slot in self._slots if not slot.started), None)
+                if slot is None or not slot.attached:
+                    return
+                self._start_open(slot)
+        finally:
+            self._dispatching_open = False
+
+    def _start_open(self, slot: Reservation) -> None:
         slot.started = True
+        index = self.index(self._slots.index(slot), 0)
+        self.dataChanged.emit(index, index, [OPENING_QUEUED_ROLE])
+        if slot not in self._slots:
+            return
         candidate = slot.candidate
         if not slot.tile.open_media(candidate.path, candidate.entry_name, slot.mode, slot.minutes):
             self._remove(slot, f"{candidate.entry_name}: 再生を開始できませんでした。")
+
+    def _schedule_open(self) -> None:
+        # Let a decoder or model notification return before opening the next video.
+        if not self._dispatching_open and not self._open_dispatch.isActive() and any(
+            not slot.started for slot in self._slots
+        ):
+            self._open_dispatch.start(0)
 
     def _tile_changed(self, slot: Reservation) -> None:
         if slot not in self._slots:
@@ -319,11 +349,12 @@ class TileGrid(QAbstractListModel):
             self._finish_seek(slot)
         if slot.tile.state == "failed":
             self._remove(slot, cast(str, slot.tile.message))
-        elif slot.pending and slot.tile.state in ("playing", "paused", "ended"):
+        elif slot.pending and slot.started and slot.tile.state in ("playing", "paused", "ended"):
             slot.pending = False
             index = self.index(self._slots.index(slot), 0)
             self.dataChanged.emit(index, index, [OPENING_PENDING_ROLE])
             self.changed.emit()
+            self._schedule_open()
 
     def _remove(self, slot: Reservation, message: str = "") -> None:
         if slot not in self._slots:
@@ -345,6 +376,7 @@ class TileGrid(QAbstractListModel):
         self._unlock_if_empty()
         if not self._finish_model_change():
             self.changed.emit()
+            self._schedule_open()
 
     def _unlock_if_empty(self) -> None:
         if not self._slots and self.dimensions is not None:
@@ -381,6 +413,7 @@ class TileGrid(QAbstractListModel):
         self._group_seeks.clear()
         self._active_seek = None
         self._seek_dispatch.stop()
+        self._open_dispatch.stop()
         if self._slots:
             self._mutating = True
             self.beginRemoveRows(QModelIndex(), 0, len(self._slots) - 1)

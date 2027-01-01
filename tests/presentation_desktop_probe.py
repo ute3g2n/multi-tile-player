@@ -58,7 +58,8 @@ def main():
     reopen = helpers["child"](window, "reopenAllMenuItem")
     assert wait_for(reopen.visibleChanged, reopen.isVisible)
     click(window, "reopenAllMenuItem")
-    assert wait_for(grid.changed, lambda: not grid.busy)
+    settings = window.property("settings")
+    assert wait_for((settings.openingChanged, grid.changed), lambda: not settings.opening and not grid.busy)
     assert grid.occupied == 1 and grid.tile_at(0) is not tile
     assert grid.tile_at(0).state == "paused" and controls.fullScreen and taskbar.auto_hidden()
     click(window, "endAllButton")

@@ -5,6 +5,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject
 from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
 
 from multi_tile_player.candidates import Candidate, scan_candidates
+from multi_tile_player.grid import OPENING_PENDING_ROLE, OPENING_QUEUED_ROLE, SLOT_ROLE
 from multi_tile_player.playback import TilePlayback
 
 pytestmark = pytest.mark.unit
@@ -70,11 +71,55 @@ def test_fills_grid_in_row_order_once_without_replacement(grid, side):
     assert not grid.can_fill(count)
     assert grid.fill(candidates, side, side, "random", 0) == 0
     controllers = attach(grid, range(count))
-    assert [tile.opened[0][0] for tile in controllers] == [x.path for x in candidates[:1:-1]]
     for tile in controllers:
+        assert tile.opened
         tile.notify("playing")
+        QCoreApplication.processEvents()
+    assert [tile.opened[0][0] for tile in controllers] == [x.path for x in candidates[:1:-1]]
     assert not grid.busy and not grid.can_fill(count)
     assert all(grid.slot_state(i) == "ready" for i in range(count))
+
+
+def test_twenty_tiles_start_five_and_advance_on_completion_failure_and_close(grid):
+    assert grid.fill(videos(20), 5, 4, "from_start", 1) == 20
+    controllers = attach(grid, range(20))
+
+    def started_numbers():
+        return [number for number, tile in enumerate(controllers) if tile.opened]
+
+    def queued_numbers():
+        return [
+            grid.data(grid.index(row, 0), SLOT_ROLE)
+            for row in range(grid.rowCount())
+            if grid.data(grid.index(row, 0), OPENING_QUEUED_ROLE)
+        ]
+
+    assert started_numbers() == list(range(5))
+    assert queued_numbers() == list(range(5, 20))
+    controllers[0].notify("seeking")
+    QCoreApplication.processEvents()
+    assert started_numbers() == list(range(5))
+
+    controllers[0].notify("paused")
+    QCoreApplication.processEvents()
+    assert started_numbers() == list(range(6))
+    assert not grid.data(grid.index(0, 0), OPENING_PENDING_ROLE)
+
+    controllers[1].notify("failed", "test timeout")
+    QCoreApplication.processEvents()
+    assert started_numbers() == list(range(7))
+    assert grid.slot_state(1) == "empty" and "test timeout" in grid.message
+
+    grid.close_tile(2)
+    QCoreApplication.processEvents()
+    assert started_numbers() == list(range(8))
+    assert queued_numbers() == list(range(8, 20))
+
+    controllers[3].notify("paused")
+    grid.close_all()
+    QCoreApplication.processEvents()
+    assert started_numbers() == list(range(8))
+    assert not grid.busy and grid.occupied == 0
 
 
 @pytest.mark.parametrize("closed", [(1,), (0, 2)])
