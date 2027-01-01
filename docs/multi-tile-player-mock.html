@@ -199,6 +199,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   <div class="transport">
     <div class="field skip-field"><label for="seconds">移動秒数</label><div class="stepper"><input id="seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす">▲</button><button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす">▼</button></div></div></div>
     <button type="button" class="secondary" id="back" aria-keyshortcuts="ArrowLeft" title="←">秒戻し</button><button type="button" class="secondary" id="forward" aria-keyshortcuts="ArrowRight" title="→">秒送り</button>
+    <div class="field skip-field"><label for="wheel-seconds">ホイール秒数</label><div class="stepper"><input id="wheel-seconds" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="wheel-seconds-up" aria-label="ホイール秒数を5秒増やす">▲</button><button type="button" id="wheel-seconds-down" aria-label="ホイール秒数を5秒減らす">▼</button></div></div></div>
     <button type="button" class="secondary" id="toggle" aria-keyshortcuts="Space" title="Space">全て再生/一時停止</button><button type="button" class="secondary" id="clean">全て終了</button>
     <button class="primary" type="button" id="launch">開く</button>
   </div>
@@ -247,7 +248,8 @@ const sample = [
 ];
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
 const settingsKey = 'multi-tile-player.settings';
-const preferenceFields = [ui.library,ui.filter,ui.cols,ui.rows,ui.mode,ui.minutes,ui.seconds];
+const seekFields = [ui.seconds,ui['wheel-seconds']];
+const preferenceFields = [ui.library,ui.filter,ui.cols,ui.rows,ui.mode,ui.minutes,...seekFields];
 function readPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}');
@@ -284,6 +286,10 @@ function restorePreferences() {
   return restored;
 }
 const restoredPreferences = restorePreferences();
+if (preferences['wheel-seconds'] === undefined) {
+  ui['wheel-seconds'].value = ui.seconds.value;
+  preferences['wheel-seconds'] = ui['wheel-seconds'].value;
+}
 const filterHistoryKey = 'multi-tile-player.filter-history';
 function readFilterHistory() {
   try {
@@ -422,7 +428,7 @@ function renderControls() {
   ui.minutes.disabled = ui.mode.value === 'random' || busy;
   const minutesValid = ui.mode.value === 'random' || numberValid(ui.minutes);
   ui.launch.disabled = busy || full || !validLayout || !minutesValid;
-  ui['seconds-down'].disabled = numberValid(ui.seconds) && ui.seconds.valueAsNumber <= 5;
+  for (const field of seekFields) ui[field.id + '-down'].disabled = numberValid(field) && field.valueAsNumber <= 5;
   for (const button of [ui.back,ui.forward]) button.disabled = count === 0 || !numberValid(ui.seconds);
   for (const button of [ui.toggle,ui.clean]) button.disabled = busy || count === 0;
 }
@@ -470,9 +476,10 @@ function renderTiles() {
       refreshTimes();
     });
     playback.addEventListener('wheel',event => {
-      if (!event.deltaY || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !numberValid(ui.seconds)) return;
+      const field = ui['wheel-seconds'];
+      if (!event.deltaY || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !numberValid(field)) return;
       event.preventDefault();
-      movePosition(player,event.deltaY < 0 ? ui.seconds.valueAsNumber : -ui.seconds.valueAsNumber);
+      movePosition(player,event.deltaY < 0 ? field.valueAsNumber : -field.valueAsNumber);
       refreshTimes();
     },{passive:false});
     const close = tile.querySelector('.dismiss');
@@ -525,25 +532,27 @@ for (const field of layoutFields) field.addEventListener('input',() => {
   slots = Array(ui.cols.valueAsNumber * ui.rows.valueAsNumber).fill(null);
   render();
 });
-for (const field of [ui.library,ui.seconds,ui.minutes,ui.mode]) field.addEventListener('input',() => {
+for (const field of [ui.library,ui.minutes,ui.mode,...seekFields]) field.addEventListener('input',() => {
   savePreference(field);
   renderControls();
 });
-function stepSeconds(direction) {
-  const value = numberValid(ui.seconds) ? ui.seconds.valueAsNumber : 10;
+function stepSeconds(field,direction) {
+  const value = numberValid(field) ? field.valueAsNumber : 10;
   const next = value + direction * 5;
   if (next < 1) return;
-  ui.seconds.value = next;
-  savePreference(ui.seconds);
+  field.value = next;
+  savePreference(field);
   renderControls();
 }
-ui['seconds-up'].addEventListener('click',() => stepSeconds(1));
-ui['seconds-down'].addEventListener('click',() => stepSeconds(-1));
-ui.seconds.addEventListener('keydown',event => {
-  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-  event.preventDefault();
-  stepSeconds(event.key === 'ArrowUp' ? 1 : -1);
-});
+for (const field of seekFields) {
+  ui[field.id + '-up'].addEventListener('click',() => stepSeconds(field,1));
+  ui[field.id + '-down'].addEventListener('click',() => stepSeconds(field,-1));
+  field.addEventListener('keydown',event => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    stepSeconds(field,event.key === 'ArrowUp' ? 1 : -1);
+  });
+}
 function seek(direction) {
   const seconds = ui.seconds.valueAsNumber;
   for (const player of occupied()) movePosition(player,seconds * direction);
