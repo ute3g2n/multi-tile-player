@@ -360,7 +360,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
     <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
   </defs>
 </svg>
-<nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
+<nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#mouse">マウス操作</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
 <main>
 <header id="overview"><h1>Multi-Tile Player 仕様書</h1><p class="lead">開始位置を指定して動画を並べ、複数の再生位置をまとめて動かせます。</p><p>変更後の仕様案です。<a href="multi-tile-player-mock.html">操作できるUIモックを開く</a></p></header>
 <figure><div class="states">
@@ -392,6 +392,15 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 <p>先頭より前には戻りません。末尾を超える指定は動画の終了位置に収めます。再生中か一時停止中かは各動画で維持します。移動に失敗した動画があれば、成功した動画はそのままにして、失敗した動画と理由を表示します。</p>
 <p>管理対象が0本のとき、または移動秒数が無効なときは、両方のボタンを無効にします。</p></section>
 
+<section id="mouse"><h2>マウスでタイルを個別に操作する</h2>
+<figure><div class="ve-table"><table><thead><tr><th scope="col">映像上での操作</th><th scope="col">その動画の動き</th></tr></thead><tbody>
+<tr><th scope="row">ホイールを上へ1目盛り</th><td>設定した移動秒数だけ進めます。</td></tr>
+<tr><th scope="row">ホイールを下へ1目盛り</th><td>設定した移動秒数だけ戻します。</td></tr>
+<tr><th scope="row">左クリック</th><td>再生中なら一時停止し、一時停止中なら再生します。</td></tr>
+</tbody></table></div><figcaption>マウスで操作したタイルの動画だけが変わります。</figcaption></figure>
+<p>この操作は必須です。ホイール移動は一括ボタンと同じ移動秒数を使い、先頭と末尾の範囲に収めます。移動前の再生・一時停止状態は維持します。</p>
+<p>閉じるボタンなどの操作は、それぞれの操作だけを実行します。空き枠には再生操作を行いません。</p></section>
+
 <section id="fill"><h2>空き枠と未使用の動画を一つずつ対応させる</h2>
 <figure><div class="ve-table"><table><thead><tr><th scope="col">枠の状態</th><th scope="col">「実行」</th><th scope="col">処理</th></tr></thead><tbody>
 <tr><th scope="row">空きがある</th><td>有効</td><td>左上から行ごとに空き枠を確認します。未使用の候補をランダムに割り当てます。</td></tr>
@@ -415,6 +424,7 @@ main a { color:var(--accent); text-underline-offset:.18em; }
 
 <section id="acceptance"><h2>受け入れ時に確認する</h2>
 <ul><li>異なる長さの動画を3つ開き、先頭基準と末尾基準の開始位置が動画ごとに決まる。</li><li>再生中と一時停止中の動画が混在していても、全対象が同じ設定秒数だけ移動する。</li><li>4枠を埋めた後に2枠を閉じると、「実行」でその2枠だけが埋まる。</li><li>同じ動画へのショートカットが複数あっても、管理中のプレーヤー間で重複しない。</li><li>候補不足や起動失敗があっても、成功した枠が残り、空き枠を再試行できる。</li></ul>
+<p>マウス操作の確認では、2本以上を開きます。片方の映像上でホイールと左クリックを操作し、対象だけの再生位置と状態が変わることを確認します。</p>
 <p>現行の起点は <a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py">video_play.py</a> です。新機能はこの仕様書で定義しています。</p></section>
 </main><script data-ve-kit>
 // Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply

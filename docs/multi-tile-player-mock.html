@@ -11,6 +11,7 @@
 @media(max-width:810px){.workspace{grid-template-columns:1fr}.viewer{grid-row:1}.visual{min-height:110px}.viewer-foot p{flex-basis:100%}}@media(max-width:450px){.brand h1{font-size:.9rem}.topbar{padding-inline:14px}.tiles{gap:6px;padding:8px}.clip-title{font-size:1rem}.tile-info{padding:6px}.tile-slot{left:4px;top:5px}.dismiss{top:5px;right:4px}}
 .transport{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--edge);flex-wrap:wrap}.transport .field{width:84px;margin:0}.transport .skip{margin:0}.transport .actions{border:0;padding:0;margin-left:auto;flex:0 1 190px}.transport .hint{margin-top:4px}.transport-controls{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.transport .primary{min-width:100px}.viewer-foot{scroll-margin-block:8px}
 @media(max-width:450px){.transport .actions{flex-basis:100%;margin-left:0}.transport-controls{width:100%}.transport-controls .skip{flex:1}}
+.play-surface{position:absolute;inset:0;border:0;color:inherit;background:transparent}.play-surface:hover{background:#ffffff0a}.play-surface:focus-visible{outline-offset:-4px}.dismiss{z-index:1}
 </style>
 </head>
 <body>
@@ -35,14 +36,14 @@
   </section>
 </aside>
 <section class="viewer" aria-label="プレーヤー配置">
-  <div class="viewer-head"><div><h2>プレーヤー配置</h2><p id="dimensions"></p></div><span class="count" id="count"></span></div>
+  <div class="viewer-head"><div><h2>プレーヤー配置</h2><p id="dimensions"></p><p>映像を左クリックで再生・一時停止。ホイールでその動画だけ移動。</p></div><span class="count" id="count"></span></div>
   <div class="transport" aria-label="一括操作"><div class="transport-controls"><label class="field">移動秒数<input id="seconds" type="number" min="1" step="1" value="10"></label><div class="skip"><button type="button" class="secondary" id="back">秒戻し</button><button type="button" class="secondary" id="forward">秒送り</button></div></div><div class="actions"><button class="primary" type="button" id="launch" aria-describedby="launch-hint">実行</button><p class="hint" id="launch-hint">空いた枠だけを埋めます。</p></div></div>
   <div class="tiles" id="tiles"></div>
   <div class="viewer-foot"><p id="status" role="status">右下の枠が空いています。</p><div><button class="secondary" type="button" id="toggle">全て再生/一時停止</button><button class="secondary" type="button" id="clean">全て終了</button></div></div>
 </section>
 </div>
 </main>
-<template id="video-template"><article class="tile"><div class="visual"><span class="tile-slot"></span><strong class="clip-title"></strong><button class="dismiss" type="button">×</button></div><div class="tile-info"><strong class="filename"></strong><progress></progress><div class="time-row"><span class="time"></span><span class="state"></span></div></div></article></template>
+<template id="video-template"><article class="tile"><div class="visual"><span class="tile-slot"></span><strong class="clip-title"></strong><button class="play-surface" type="button"></button><button class="dismiss" type="button">×</button></div><div class="tile-info"><strong class="filename"></strong><progress></progress><div class="time-row"><span class="time"></span><span class="state"></span></div></div></article></template>
 <template id="empty-template"><article class="tile empty"><strong>空き枠</strong><small></small></article></template>
 <script>
 const sample = [
@@ -89,6 +90,8 @@ function refreshTimes() {
     tile.querySelector('progress').value = player.position;
     tile.querySelector('.time').textContent = formatTime(player.position) + ' / ' + formatTime(player.clip.length);
     tile.querySelector('.state').textContent = player.playing ? '再生中' : '一時停止';
+    const action = player.playing ? '一時停止' : '再生';
+    tile.querySelector('.play-surface').setAttribute('aria-label',player.clip.title + 'を' + action);
   });
 }
 function renderTiles() {
@@ -109,7 +112,18 @@ function renderTiles() {
     const progress = tile.querySelector('progress');
     progress.max = player.clip.length;
     progress.setAttribute('aria-label',player.clip.title + 'の再生位置');
-    const close = tile.querySelector('button');
+    const playback = tile.querySelector('.play-surface');
+    playback.addEventListener('click',() => {
+      player.playing = !player.playing;
+      refreshTimes();
+    });
+    playback.addEventListener('wheel',event => {
+      if (!event.deltaY || Math.abs(event.deltaY) < Math.abs(event.deltaX) || !numberValid(ui.seconds)) return;
+      event.preventDefault();
+      movePosition(player,event.deltaY < 0 ? ui.seconds.valueAsNumber : -ui.seconds.valueAsNumber);
+      refreshTimes();
+    },{passive:false});
+    const close = tile.querySelector('.dismiss');
     close.setAttribute('aria-label',label + 'の「' + player.clip.title + '」を閉じる');
     close.addEventListener('click',() => {
       slots[index] = null;
@@ -162,9 +176,12 @@ for (const field of layoutFields) field.addEventListener('input',() => {
 for (const field of [ui.seconds,ui.minutes,ui.mode]) field.addEventListener('input',renderControls);
 function seek(direction) {
   const seconds = ui.seconds.valueAsNumber;
-  for (const player of occupied()) player.position = Math.min(player.clip.length,Math.max(0,player.position + seconds * direction));
+  for (const player of occupied()) movePosition(player,seconds * direction);
   refreshTimes();
   notify(occupied().length + '本を ' + seconds + '秒' + (direction > 0 ? '送りました。' : '戻しました。'));
+}
+function movePosition(player,seconds) {
+  player.position = Math.min(player.clip.length,Math.max(0,player.position + seconds));
 }
 ui.back.addEventListener('click',() => seek(-1));
 ui.forward.addEventListener('click',() => seek(1));
