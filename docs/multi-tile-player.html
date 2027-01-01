@@ -1,9 +1,7 @@
 <!doctype html>
 <html lang="ja" data-register="blueprint">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Multi-Tile Player｜仕様書</title>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Tile Player｜変更後の仕様書</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Cpath d='M18 40V24l14-8 14 8v16l-14 8-14-8Z' fill='none' stroke='%23fbbf24' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2338bdf8'/%3E%3C/svg%3E">
 <style data-ve-kit>
 /* visual-explainer kit. The renderer inlines this file at <link rel="stylesheet" data-ve-kit>.
@@ -340,32 +338,19 @@ summary { cursor: pointer; font: 500 var(--t-label) var(--font-mono); margin-bot
 }
 </style>
 <style>
-body, svg text { font-family: "Yu Gothic UI", "Meiryo", "Hiragino Sans", sans-serif; }
-h1, h2, h3 { font-family: inherit; }
-.stage { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-5); }
-.stage h2 + ol { margin-top: var(--s-3); }
-.screen, .diagram { padding: var(--s-4); border: 1px solid var(--border-bright); border-radius: var(--r-2); background: var(--surface); }
-.screen-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--s-2); margin-block: var(--s-3); }
-.tile { display: grid; align-content: center; min-height: 4.5rem; padding: var(--s-3); border: 1px solid var(--border-bright); border-radius: var(--r-1); }
-.tile strong, .tile small { display: block; }
-.tile:first-child { border-color: var(--accent); background: var(--accent-dim); }
-.note, .tile small { color: var(--text-dim); }
-.flow { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: var(--s-3); list-style: none; padding: 0; margin: 0; }
-.flow li { position: relative; border-top: 2px solid var(--border-bright); padding: var(--s-3) 0; }
-.flow li:first-child { border-color: var(--accent); }
-.flow small, .flow strong { display: block; }
-.timing { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s-2); }
-.timing div { border-top: 4px solid var(--accent); padding-top: var(--s-2); }
-.timing div + div { border-color: var(--border-bright); }
-.ve-table table { width: 100%; }
-.ve-table th, .ve-table td { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 650px) {
-  .stage { grid-template-columns: 1fr; }
-  .flow { grid-template-columns: 1fr; }
-  .flow li { border-top: 0; border-left: 2px solid var(--border-bright); padding: var(--s-2) var(--s-3); }
-}
-</style>
-</head>
+body,h1,h2,h3 { font-family:"Yu Gothic UI",Meiryo,sans-serif; }
+main a { color:var(--accent); text-underline-offset:.18em; }
+.states { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s-4); }
+.states > div,.band { padding:var(--s-4); border:1px solid var(--border-bright); background:var(--surface); border-radius:var(--r-2); }
+.tiles { display:grid; grid-template-columns:1fr 1fr; gap:var(--s-2); margin:var(--s-3) 0; }
+.tiles span { border:1px solid var(--border-bright); padding:var(--s-2); text-align:center; }
+.tiles .empty { border-style:dashed; color:var(--text-dim); }
+.tiles .new { border-color:var(--accent); background:var(--accent-dim); }
+.band { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s-3); }
+.band div { border-top:3px solid var(--accent); padding-top:var(--s-3); }
+.ve-table th,.ve-table td { white-space:normal; overflow-wrap:anywhere; }
+@media(max-width:650px) { .states,.band { grid-template-columns:1fr; } }
+</style></head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
@@ -375,124 +360,63 @@ h1, h2, h3 { font-family: inherit; }
     <pattern id="ve-w-off" width="10" height="10" patternUnits="userSpaceOnUse"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" style="fill:none;stroke:var(--text-dim)"/></pattern>
   </defs>
 </svg>
-<nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#setup">設定</a><a href="#launch">再生の流れ</a><a href="#controls">ボタン</a><a href="#errors">困ったとき</a><a href="#sources">実装の根拠</a></div><span class="pos"></span></nav>
+<nav class="ve-toc" aria-label="目次"><div><a href="#overview">全体像</a><a href="#opening">開始位置</a><a href="#seeking">秒送り・秒戻し</a><a href="#fill">空き枠の補完</a><a href="#settings">設定と既存機能</a><a href="#acceptance">確認項目</a></div><span class="pos"></span></nav>
 <main>
-<header id="overview">
-  <h1>Multi-Tile Player 仕様書</h1>
-  <p class="lead">Windows でフォルダー内の動画を選び、複数の MPC-BE ウィンドウを画面に並べます。</p>
-</header>
-<figure>
-  <div class="stage">
-    <div class="screen">
-      <strong>画面の横幅 1920 px</strong>
-      <div class="screen-grid">
-        <div class="tile"><strong>1本目</strong><small>左上</small></div>
-        <div class="tile"><strong>2本目</strong><small>右上</small></div>
-        <div class="tile"><strong>3本目</strong><small>左下</small></div>
-        <div class="tile"><strong>4本目</strong><small>右下</small></div>
-      </div>
-      <span class="note">画面の高さ 1080 px</span>
-    </div>
-    <div>
-      <h2>2列×2行で4本並べる</h2>
-      <ol>
-        <li>動画が4本以上あるフォルダーを選びます。</li>
-        <li>画面の横幅に 1920、高さに 1080 を入力します。</li>
-        <li>列と行にそれぞれ 2 を入力します。</li>
-        <li>「実行 (Launch)」を押します。</li>
-      </ol>
-      <p>1枠の指定サイズは 960 × 540 px です。</p>
-    </div>
-  </div>
-  <figcaption>左上から右へ順番に埋め、次の行に移ります。</figcaption>
-</figure>
+<header id="overview"><h1>Multi-Tile Player 仕様書</h1><p class="lead">開始位置を指定して動画を並べ、複数の再生位置をまとめて動かせます。</p><p>変更後の仕様案です。<a href="multi-tile-player-mock.html">操作できるUIモックを開く</a></p></header>
+<figure><div class="states">
+  <div><h3>4枠が埋まっている</h3><div class="tiles"><span>A</span><span>B</span><span>C</span><span>D</span></div><p>「実行」は無効です。</p></div>
+  <div><h3>右上の動画を閉じる</h3><div class="tiles"><span>A</span><span class="empty">空き</span><span>C</span><span>D</span></div><p>「実行」が有効になります。</p></div>
+  <div><h3>「実行」で補完する</h3><div class="tiles"><span>A</span><span class="new">E</span><span>C</span><span>D</span></div><p>右上を埋めると「実行」が無効になります。</p></div>
+</div><figcaption>開いている動画の位置と再生状態を保ったまま、空いた枠だけを埋めます。</figcaption></figure>
 
-<section id="setup">
-  <h2>画面と動画の条件を入力する</h2>
-  <figure>
-    <div class="ve-table"><table>
-      <thead><tr><th scope="col">設定項目</th><th scope="col">初期値</th><th scope="col">入力例</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">動画フォルダ</th><td>空欄</td><td>「参照…」で動画の入ったフォルダーを選びます。</td></tr>
-        <tr><th scope="row">画面解像度</th><td>4096 × 2160</td><td>横に 1920、縦に 1080 を入力します。単位は px です。</td></tr>
-        <tr><th scope="row">分割数</th><td>4列 × 4行</td><td>列に 2、行に 2 を入力すると、枠が4つできます。</td></tr>
-        <tr><th scope="row">正規表現フィルタ</th><td>空欄</td><td><code>^旅行</code> は「旅行」で始まる名前に一致します。</td></tr>
-      </tbody>
-    </table></div>
-    <figcaption>「実行」を押すと入力内容を保存し、次回の起動時に読み込みます。</figcaption>
-  </figure>
-  <p>実行には Windows と MPC-BE x64 を使います。Python で動かす場合は Tkinter、psutil、pywin32 が必要です。動画の長さを調べるには FFmpeg に含まれる <code>ffprobe</code> を使います。</p>
-</section>
+<section id="opening"><h2>動画ごとに開始位置を計算する</h2>
+<figure><div class="band">
+  <div><strong>00:05:00</strong><p>先頭から5分後</p></div>
+  <div><strong>01:25:00</strong><p>終了の5分前</p></div>
+  <div><strong>01:30:00</strong><p>動画の終了位置</p></div>
+</div><figcaption>90分の動画では、同じ5分でも基準によって開始位置が変わります。</figcaption></figure>
+<div class="ve-table"><table><thead><tr><th scope="col">開始モード</th><th scope="col">開始位置</th><th scope="col">特殊な場合</th></tr></thead><tbody>
+<tr><th scope="row">ランダム（既定）</th><td>先頭から終了の30分前までの範囲で選びます。</td><td>長さが30分以下、または不明なら先頭から開きます。</td></tr>
+<tr><th scope="row">先頭から N 分後</th><td>先頭から指定分数が経過した位置を使います。</td><td>動画より長い指定は、再生可能な最後の位置に収めます。</td></tr>
+<tr><th scope="row">末尾の N 分前</th><td>動画の長さから指定分数を引きます。</td><td>N が動画の長さ以上なら先頭から開きます。N が0なら再生可能な最後の位置で開きます。</td></tr>
+</tbody></table></div>
+<p>N の初期値は0分です。0以上の整数を入力します。位置指定モードで動画の長さを取得できない場合は、その動画を先頭から開きます。画面に対象動画と理由を表示します。</p>
+<p>開始モードと分数は、新しく開く動画に適用します。補完中も、すでに開いている動画の位置はそのままです。</p></section>
 
-<section id="launch">
-  <h2>候補から動画を選び、新しいウィンドウを並べる</h2>
-  <figure>
-    <div class="diagram"><ol class="flow" aria-label="再生までの5工程">
-      <li><small>1</small><strong>入力を保存</strong><span>動画フォルダーの存在を確認します。</span></li>
-      <li><small>2</small><strong>候補を絞る</strong><span>直下の名前と拡張子を調べます。</span></li>
-      <li><small>3</small><strong>動画を選ぶ</strong><span>枠数までランダムに選びます。</span></li>
-      <li><small>4</small><strong>プレーヤーを開く</strong><span>動画ごとに MPC-BE を起動します。</span></li>
-      <li><small>5</small><strong>画面に配置</strong><span>起動したウィンドウを枠に移動します。</span></li>
-    </ol></div>
-    <figcaption>候補が枠数より少ないときは、候補の数だけ起動します。</figcaption>
-  </figure>
-  <p>対象の拡張子は <code>.mp4</code>、<code>.mkv</code>、<code>.avi</code>、<code>.mov</code>、<code>.lnk</code> です。フィルターが空欄なら、対象の拡張子を持つすべての候補が残ります。ショートカットは名前で絞り込み、選ばれた後にリンク先を開きます。</p>
-  <figure>
-    <div class="diagram">
-      <h3>長さが90分の動画で開始位置を選ぶ例</h3>
-      <div class="timing"><div><strong>冒頭から60分まで</strong><br>この範囲から選びます。</div><div><strong>最後の30分</strong><br>開始位置の候補から外れます。</div></div>
-    </div>
-    <figcaption>30分以下の動画や長さを取得できない動画は、先頭から開きます。</figcaption>
-  </figure>
-</section>
+<section id="seeking"><h2>各動画の現在位置から同じ秒数だけ動かす</h2>
+<figure><div class="ve-table"><table><thead><tr><th scope="col">動画</th><th scope="col">押す前</th><th scope="col">10秒戻し</th><th scope="col">10秒送り</th></tr></thead><tbody>
+<tr><th scope="row">動画A（90分）</th><td>00:00:03</td><td>00:00:00</td><td>00:00:13</td></tr>
+<tr><th scope="row">動画C（65分）</th><td>00:12:00</td><td>00:11:50</td><td>00:12:10</td></tr>
+</tbody></table></div><figcaption>送りと戻しは、それぞれ押す前の位置を基準にした結果です。</figcaption></figure>
+<p>移動秒数の初期値は10秒です。1以上の整数を入力します。「秒送り」または「秒戻し」を押すと、空き枠を除くすべての管理対象に移動を指示します。</p>
+<p>先頭より前には戻りません。末尾を超える指定は動画の終了位置に収めます。再生中か一時停止中かは各動画で維持します。移動に失敗した動画があれば、成功した動画はそのままにして、失敗した動画と理由を表示します。</p>
+<p>管理対象が0本のとき、または移動秒数が無効なときは、両方のボタンを無効にします。</p></section>
 
-<section id="controls">
-  <h2>一括操作は起動済みの MPC-BE にも届く</h2>
-  <figure>
-    <div class="ve-table"><table>
-      <thead><tr><th scope="col">ボタン</th><th scope="col">何が起きるか</th><th scope="col">対象</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">参照…</th><td>フォルダーを選ぶ画面を開きます。</td><td>動画フォルダの入力欄</td></tr>
-        <tr><th scope="row">実行 (Launch)</th><td>入力を保存して、新しいプレーヤーを並べます。フォルダーの存在を確認した後、タスクバーを自動で隠す設定にします。</td><td>今回の動画と Windows のタスクバー</td></tr>
-        <tr><th scope="row">全て再生/一時停止</th><td>表示中のウィンドウ中央にクリックを送ります。結果はプレーヤー側のクリック設定と再生状態に従います。</td><td>別の方法で開いたものを含む、すべての MPC-BE ウィンドウ</td></tr>
-        <tr><th scope="row">全て終了 (Clean)</th><td>MPC-BE を強制終了し、タスクバーの自動非表示を解除します。</td><td>別の方法で開いたものを含む、すべての MPC-BE と Windows のタスクバー</td></tr>
-      </tbody>
-    </table></div>
-    <figcaption>「全て終了」を押すと、別の方法で開いた MPC-BE も閉じます。</figcaption>
-  </figure>
-</section>
+<section id="fill"><h2>空き枠と未使用の動画を一つずつ対応させる</h2>
+<figure><div class="ve-table"><table><thead><tr><th scope="col">枠の状態</th><th scope="col">「実行」</th><th scope="col">処理</th></tr></thead><tbody>
+<tr><th scope="row">空きがある</th><td>有効</td><td>左上から行ごとに空き枠を確認します。未使用の候補をランダムに割り当てます。</td></tr>
+<tr><th scope="row">起動・配置中</th><td>無効</td><td>動画と枠を先に確保します。同じ枠や動画を二重に割り当てません。</td></tr>
+<tr><th scope="row">全枠が埋まった</th><td>無効</td><td>管理中のウィンドウが閉じられたことを検知したら、対応する枠を空きに戻します。</td></tr>
+<tr><th scope="row">候補不足・起動失敗</th><td>処理後に有効</td><td>成功した枠はそのまま維持します。埋まらなかった枠と理由を表示します。</td></tr>
+</tbody></table></div><figcaption>候補が足りなくても、開いている動画を再利用せず、空き枠を残します。</figcaption></figure>
+<p>動画の同一性は、ショートカットのリンク先を解決した後の正規化されたファイルパスで判定します。Windows ではパスの大文字と小文字を区別しません。同じパスを開いている間は選び直しません。閉じた動画は次回の候補に戻ります。別パスに複製されたファイルは別候補として扱います。</p>
+<p>ウィンドウを移動・最小化しても、開いている間は元の枠を使用中として扱います。新規起動と補完の対象はこのアプリが管理する枠です。配置の重複を避けるため、管理中または起動中の枠がある間は解像度と分割数を固定します。</p></section>
 
-<section id="errors">
-  <h2>表示された内容から入力を見直す</h2>
-  <figure>
-    <div class="ve-table"><table>
-      <thead><tr><th scope="col">何が起きたか</th><th scope="col">画面に出る内容</th><th scope="col">対処</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">フォルダーが見つからない</th><td>動画フォルダが見つかりません。</td><td>「参照…」から選び直します。</td></tr>
-        <tr><th scope="row">フィルターの書き方が正しくない</th><td>正規表現の構文が正しくありません。</td><td>フィルターを修正するか、空欄にします。</td></tr>
-        <tr><th scope="row">条件に合う動画がない</th><td>条件に合う動画が見つかりません。</td><td>対応する動画をフォルダー直下に置きます。必要に応じてフィルターも見直します。</td></tr>
-        <tr><th scope="row">解像度や分割数を整数として読めない</th><td>専用メッセージは表示されません。</td><td>4つの数値欄に正の整数を入力します。</td></tr>
-        <tr><th scope="row">分割数に 0 を入れた</th><td>専用メッセージは表示されず、配置の計算で処理が止まります。</td><td>列と行に 1 以上を入力します。</td></tr>
-        <tr><th scope="row">MPC-BE の実行ファイルを開けない</th><td>専用メッセージは表示されません。</td><td>MPC-BE x64 のインストール先を確認します。</td></tr>
-      </tbody>
-    </table></div>
-    <figcaption>分割数やフィルターで処理が止まっても、タスクバーの自動非表示が有効になっている場合があります。</figcaption>
-  </figure>
-  <p>プレーヤーの画面が開いても位置が変わらない場合は、起動後の短い待ち時間内にウィンドウを検出できなかった可能性があります。</p>
-</section>
+<section id="settings"><h2>設定は次回も使える</h2>
+<div class="ve-table"><table><thead><tr><th scope="col">設定</th><th scope="col">初期値</th><th scope="col">使い方</th></tr></thead><tbody>
+<tr><th scope="row">動画フォルダー・名前の絞り込み</th><td>空欄</td><td>直下の動画を対象にします。名前は正規表現で絞れます。対応拡張子は .mp4、.mkv、.avi、.mov、.lnk です。</td></tr>
+<tr><th scope="row">画面解像度・分割数</th><td>4096 × 2160 px、4列 × 4行</td><td>全枠を閉じると変更できます。各値は正の整数です。</td></tr>
+<tr><th scope="row">開始位置</th><td>ランダム、0分</td><td>ランダム以外のモードでは分数を入力します。</td></tr>
+<tr><th scope="row">移動秒数</th><td>10秒</td><td>送りと戻しで共有します。</td></tr>
+</tbody></table></div>
+<p>有効な入力をローカル設定に保存します。古い設定に新項目がなければ、初期値を補います。入力エラーは項目の近くに表示します。</p>
+<p>既存の「全て再生/一時停止」と「全て終了」は、別途起動した MPC-BE にも作用します。「全て終了」はタスクバーの自動非表示を解除します。新しい秒送り・秒戻しは、このアプリの管理対象に限ります。</p>
+<p>動作環境は Windows と MPC-BE x64 です。Python から動かす場合は Tkinter、psutil、pywin32 が必要です。動画の長さは FFmpeg の <code>ffprobe</code> で取得します。</p></section>
 
-<section id="sources" class="sources">
-  <h2>実装の根拠</h2>
-  <ul>
-    <li><a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py#L71-L166">設定の初期値、画面、保存と読み込み</a></li>
-    <li><a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py#L192-L246">入力チェック、動画の選択、ウィンドウの配置</a></li>
-    <li><a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py#L26-L68">MPC-BE のパス、ショートカット、動画の長さ</a></li>
-    <li><a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py#L168-L190">再生・一時停止と終了の対象</a></li>
-  </ul>
-  <p>この仕様書はソースコードに基づきます。図は操作例を示しています。</p>
-</section>
-</main>
-<script data-ve-kit>
+<section id="acceptance"><h2>受け入れ時に確認する</h2>
+<ul><li>異なる長さの動画を3つ開き、先頭基準と末尾基準の開始位置が動画ごとに決まる。</li><li>再生中と一時停止中の動画が混在していても、全対象が同じ設定秒数だけ移動する。</li><li>4枠を埋めた後に2枠を閉じると、「実行」でその2枠だけが埋まる。</li><li>同じ動画へのショートカットが複数あっても、管理中のプレーヤー間で重複しない。</li><li>候補不足や起動失敗があっても、成功した枠が残り、空き枠を再試行できる。</li></ul>
+<p>現行の起点は <a href="https://github.com/ute3g2n/multi-tile-player/blob/e4c5ee6bd8408349d5b505ac5ea0fa1083b21282/video_play.py">video_play.py</a> です。新機能はこの仕様書で定義しています。</p></section>
+</main><script data-ve-kit>
 // Reader replies, shared by kit pages and plan pages: the note popover, the selection buttons, and sending one reply
 // to the agent. Kit pages turn on page replies with veReply.page(); plan.js builds its own response on the same parts.
 // Nothing shows until the reader selects words or clicks a figure part, and nothing prints.
@@ -892,5 +816,4 @@ window.veReply?.page();
 document.documentElement.dataset.veKit = "ready";
 }
 </script>
-</body>
-</html>
+</body></html>

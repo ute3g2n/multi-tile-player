@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Tile Player｜UIモック</title>
+<style>
+:root{color-scheme:dark;--bg:#101219;--panel:#181b25;--card:#202430;--edge:#343a4c;--ink:#f6f7fc;--quiet:#aeb6cd;--accent:#d5f895;--focus:#d5f895;font-family:"Yu Gothic UI",Meiryo,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.5}button,input,select{font:inherit}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45}a{color:var(--quiet);text-underline-offset:.25em}h1,h2,h3,p{margin:0}h2{font-size:1rem}h3{font-size:.85rem}button,input,select{border-radius:9px}button{min-height:40px} .topbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:18px clamp(18px,4vw,58px);border-bottom:1px solid var(--edge)}.brand{display:flex;align-items:center;gap:12px}.mark{display:grid;grid-template-columns:repeat(2,6px);gap:3px;padding:9px;border-radius:10px;background:var(--accent)}.mark i{height:6px;background:#1a2814;border-radius:1px}.brand h1{font-size:1.05rem;letter-spacing:.01em}.topbar a{font-size:.78rem}.intro{max-width:1500px;margin:auto;padding:32px clamp(18px,4vw,58px) 0}.intro h2{font-size:clamp(1.7rem,3vw,2.6rem);letter-spacing:-.04em}.intro p{margin-top:4px;color:var(--quiet);font-size:.85rem}
+.workspace{max-width:1500px;margin:auto;display:grid;grid-template-columns:minmax(250px,315px) minmax(0,1fr);gap:24px;padding:22px clamp(18px,4vw,58px) 44px;align-items:start}.settings,.viewer{min-width:0;background:var(--panel);border:1px solid var(--edge);border-radius:18px}.settings h2,.viewer-head{padding:17px 18px;border-bottom:1px solid var(--edge)}.settings section,.actions{padding:16px 18px}.settings section + section,.actions{border-top:1px solid var(--edge)}.settings section h3{margin-bottom:12px}.field{display:grid;gap:5px;margin-top:8px;color:var(--quiet);font-size:.78rem;min-width:0}input,select{min-width:0;width:100%;min-height:39px;border:1px solid var(--edge);color:var(--ink);background:#12151e;padding:7px 9px}input:disabled{opacity:.5}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.hint{font-size:.74rem;color:var(--quiet);margin-top:8px}.primary,.secondary,.dismiss{border:1px solid var(--edge);color:var(--ink);background:#242937;padding:0 13px;font-weight:650}.primary{width:100%;color:#1a2814;background:var(--accent);border-color:transparent}.primary:hover:enabled{background:#e3ffb2}.secondary:hover:enabled,.dismiss:hover{background:#384156}.primary:disabled{background:#a3b090}.skip{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:10px}.viewer-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.viewer-head p{color:var(--quiet);font-size:.77rem;margin-top:4px}.count{white-space:nowrap;font-size:.8rem;border:1px solid var(--edge);border-radius:20px;padding:5px 10px;color:var(--accent);font-variant-numeric:tabular-nums}.tiles{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:12px;padding:14px}.tile{border-radius:12px;border:1px solid var(--edge);background:var(--card);min-width:0;overflow:hidden}.visual{display:grid;position:relative;min-height:96px;aspect-ratio:2.25;place-items:center;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 73% 16%,var(--glow),transparent 60%),linear-gradient(155deg,var(--scene),#10131f 76%)}.visual::before,.visual::after{content:"";position:absolute;z-index:-1;inset:29% -15% -60%;border:1px solid rgba(255,255,255,.27);border-radius:50%;transform:rotate(-17deg);box-shadow:0 0 0 15px rgba(255,255,255,.04),0 0 0 32px rgba(255,255,255,.04),0 0 0 54px rgba(255,255,255,.04)}.visual::after{inset:48% -22% -95%;transform:rotate(12deg)}.clip-title{font-size:clamp(1.05rem,3vw,2.2rem);font-weight:750;letter-spacing:.03em;text-shadow:0 2px 12px #000;max-width:85%;overflow-wrap:anywhere}.tile-slot{position:absolute;top:9px;left:9px;padding:3px 7px;border-radius:5px;background:#111522db;color:#f6f7fc;font-size:.68rem}.dismiss{position:absolute;top:7px;right:7px;min-height:32px;width:32px;padding:0;line-height:1;font-size:1.15rem;background:#111522db}.tile-info{padding:9px 10px;display:grid;gap:5px;min-width:0}.filename{font-size:.78rem;overflow-wrap:anywhere}.time-row{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;color:var(--quiet);font-size:.72rem;font-variant-numeric:tabular-nums}.tile progress{width:100%;height:4px;accent-color:var(--accent)}.empty{min-height:157px;border-style:dashed;background:#131620;display:grid;place-content:center;gap:4px;text-align:center;padding:8px}.empty strong{font-size:.85rem}.empty small{color:var(--quiet);font-size:.72rem}.viewer-foot{border-top:1px solid var(--edge);padding:13px 14px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.viewer-foot p{font-size:.78rem;color:var(--quiet);flex:1;min-width:180px}.viewer-foot div{display:flex;gap:8px}.error{color:#ffaeaa!important}
+@media(max-width:810px){.workspace{grid-template-columns:1fr}.viewer{grid-row:1}.visual{min-height:110px}.viewer-foot p{flex-basis:100%}}@media(max-width:450px){.brand h1{font-size:.9rem}.topbar{padding-inline:14px}.tiles{gap:6px;padding:8px}.clip-title{font-size:1rem}.tile-info{padding:6px}.tile-slot{left:4px;top:5px}.dismiss{top:5px;right:4px}}
+.transport{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--edge);flex-wrap:wrap}.transport .field{width:84px;margin:0}.transport .skip{margin:0}.transport .actions{border:0;padding:0;margin-left:auto;flex:0 1 190px}.transport .hint{margin-top:4px}.transport-controls{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.transport .primary{min-width:100px}.viewer-foot{scroll-margin-block:8px}
+@media(max-width:450px){.transport .actions{flex-basis:100%;margin-left:0}.transport-controls{width:100%}.transport-controls .skip{flex:1}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1>Multi-Tile Player</h1></div><a href="multi-tile-player.html">仕様書を読む</a></header>
+<main>
+<div class="intro"><h2>マルチビュー</h2><p>UIモックです。動画とウィンドウの操作はサンプルで再現します。</p></div>
+<div class="workspace">
+<aside class="settings" aria-label="再生設定">
+  <h2>再生設定</h2>
+  <section><h3>動画の選択</h3>
+    <label class="field">サンプルフォルダー<select id="library"><option value="all">すべてのサンプル</option><option value="nature">自然素材（3本）</option></select></label>
+    <label class="field">ファイル名の絞り込み<input id="filter" type="text" placeholder="例：^forest" aria-describedby="filter-hint"></label><p class="hint" id="filter-hint">正規表現を使えます。</p>
+  </section>
+  <section><h3>画面の配置</h3>
+    <div class="pair"><label class="field">横幅 px<input id="width" type="number" min="1" step="1" value="1920"></label><label class="field">高さ px<input id="height" type="number" min="1" step="1" value="1080"></label></div>
+    <div class="pair"><label class="field">列<input id="cols" type="number" min="1" max="4" step="1" value="2"></label><label class="field">行<input id="rows" type="number" min="1" max="4" step="1" value="2"></label></div>
+    <p class="hint" id="layout-hint">全ての枠を閉じると配置を変更できます。</p>
+  </section>
+  <section><h3>新しく開く動画の開始位置</h3>
+    <label class="field">開始モード<select id="mode"><option value="random">ランダム</option><option value="start">先頭から N 分後</option><option value="end">末尾の N 分前</option></select></label>
+    <label class="field">N（分）<input id="minutes" type="number" min="0" step="1" value="0" disabled></label>
+  </section>
+</aside>
+<section class="viewer" aria-label="プレーヤー配置">
+  <div class="viewer-head"><div><h2>プレーヤー配置</h2><p id="dimensions"></p></div><span class="count" id="count"></span></div>
+  <div class="transport" aria-label="一括操作"><div class="transport-controls"><label class="field">移動秒数<input id="seconds" type="number" min="1" step="1" value="10"></label><div class="skip"><button type="button" class="secondary" id="back">秒戻し</button><button type="button" class="secondary" id="forward">秒送り</button></div></div><div class="actions"><button class="primary" type="button" id="launch" aria-describedby="launch-hint">実行</button><p class="hint" id="launch-hint">空いた枠だけを埋めます。</p></div></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="viewer-foot"><p id="status" role="status">右下の枠が空いています。</p><div><button class="secondary" type="button" id="toggle">全て再生/一時停止</button><button class="secondary" type="button" id="clean">全て終了</button></div></div>
+</section>
+</div>
+</main>
+<template id="video-template"><article class="tile"><div class="visual"><span class="tile-slot"></span><strong class="clip-title"></strong><button class="dismiss" type="button">×</button></div><div class="tile-info"><strong class="filename"></strong><progress></progress><div class="time-row"><span class="time"></span><span class="state"></span></div></div></article></template>
+<template id="empty-template"><article class="tile empty"><strong>空き枠</strong><small></small></article></template>
+<script>
+const sample = [
+  { file:'forest_dawn.mp4', title:'霧の森', length:5400, nature:true, scene:'#153a36', glow:'#267569' },
+  { file:'city_lights.mp4', title:'夜の街', length:4320, nature:false, scene:'#282b61', glow:'#5359a1' },
+  { file:'ocean_tide.mkv', title:'青い潮', length:3900, nature:true, scene:'#14355b', glow:'#236985' },
+  { file:'dune_walk.mov', title:'砂丘', length:4800, nature:true, scene:'#603d25', glow:'#996c43' },
+  { file:'street_lines.mp4', title:'交差点', length:2510, nature:false, scene:'#3e2851', glow:'#77549a' },
+  { file:'studio_take.avi', title:'スタジオ', length:2151, nature:false, scene:'#413d25', glow:'#797044' },
+  { file:'railway.mov', title:'車窓', length:3050, nature:false, scene:'#2c3f63', glow:'#566f9d' },
+  { file:'architecture.mkv', title:'建築', length:3580, nature:false, scene:'#502d3a', glow:'#905163' },
+];
+const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
+const makePlayer = (clip, position) => ({ clip, position, playing:false });
+let slots = [makePlayer(sample[0],323),makePlayer(sample[1],727),makePlayer(sample[2],812),null];
+let busy = false;
+const occupied = () => slots.filter(Boolean);
+const layoutFields = [ui.width,ui.height,ui.cols,ui.rows];
+const dimsValid = () => layoutFields.every(field => field.checkValidity() && field.value !== '');
+const numberValid = input => input.value !== '' && input.checkValidity();
+const formatTime = value => [Math.floor(value / 3600),Math.floor(value / 60) % 60,value % 60].map(part => String(part).padStart(2,'0')).join(':');
+const notify = (message, error = false) => {
+  ui.status.textContent = message;
+  ui.status.classList.toggle('error', error);
+};
+function renderControls() {
+  const count = occupied().length;
+  const full = count === slots.length;
+  const validLayout = dimsValid();
+  ui.count.textContent = count + ' / ' + slots.length + ' 枠';
+  ui.dimensions.textContent = validLayout ? ui.width.value + ' × ' + ui.height.value + ' px ・ ' + ui.cols.value + '列 × ' + ui.rows.value + '行' : '正の整数で配置を指定してください';
+  for (const field of layoutFields) field.disabled = busy || count > 0;
+  ui['layout-hint'].textContent = count ? '全ての枠を閉じると配置を変更できます。' : 'モックでは最大4列 × 4行です。';
+  ui.minutes.disabled = ui.mode.value === 'random' || busy;
+  const minutesValid = ui.mode.value === 'random' || numberValid(ui.minutes);
+  ui.launch.disabled = busy || full || !validLayout || !minutesValid;
+  ui['launch-hint'].textContent = busy ? 'プレーヤーを配置しています。' : full ? '全ての枠が埋まっています。' : !minutesValid ? '0以上の整数で分数を指定してください。' : '空いた枠だけを埋めます。';
+  for (const button of [ui.back,ui.forward]) button.disabled = count === 0 || !numberValid(ui.seconds);
+  for (const button of [ui.toggle,ui.clean]) button.disabled = busy || count === 0;
+}
+function refreshTimes() {
+  ui.tiles.querySelectorAll('[data-index]').forEach(tile => {
+    const player = slots[Number(tile.dataset.index)];
+    tile.querySelector('progress').value = player.position;
+    tile.querySelector('.time').textContent = formatTime(player.position) + ' / ' + formatTime(player.clip.length);
+    tile.querySelector('.state').textContent = player.playing ? '再生中' : '一時停止';
+  });
+}
+function renderTiles() {
+  ui.tiles.style.setProperty('--cols', ui.cols.valueAsNumber || 2);
+  ui.tiles.replaceChildren(...slots.map((player, index) => {
+    const tile = ui[player ? 'video-template' : 'empty-template'].content.firstElementChild.cloneNode(true);
+    const label = '枠 ' + (index + 1);
+    if (!player) {
+      tile.querySelector('small').textContent = label;
+      return tile;
+    }
+    tile.dataset.index = index;
+    tile.style.setProperty('--scene',player.clip.scene);
+    tile.style.setProperty('--glow',player.clip.glow);
+    tile.querySelector('.tile-slot').textContent = label;
+    tile.querySelector('.clip-title').textContent = player.clip.title;
+    tile.querySelector('.filename').textContent = player.clip.file;
+    const progress = tile.querySelector('progress');
+    progress.max = player.clip.length;
+    progress.setAttribute('aria-label',player.clip.title + 'の再生位置');
+    const close = tile.querySelector('button');
+    close.setAttribute('aria-label',label + 'の「' + player.clip.title + '」を閉じる');
+    close.addEventListener('click',() => {
+      slots[index] = null;
+      notify(label + 'が空きました。');
+      render();
+      if (!ui.launch.disabled) ui.launch.focus();
+    });
+    return tile;
+  }));
+  refreshTimes();
+}
+function render() { renderControls(); renderTiles(); }
+function startingPosition(clip, mode, minutes) {
+  const last = clip.length - 1;
+  if (mode === 'start') return Math.min(last, minutes * 60);
+  if (mode === 'end') return Math.min(last, Math.max(0, clip.length - minutes * 60));
+  return Math.floor(Math.random() * (Math.max(0,clip.length - 1800) + 1));
+}
+ui.launch.addEventListener('click', () => {
+  if (ui.launch.disabled) return;
+  let pattern;
+  try { pattern = new RegExp(ui.filter.value); }
+  catch { notify('正規表現の書き方を確認してください。',true); ui.filter.focus(); return; }
+  const mode = ui.mode.value;
+  const minutes = ui.minutes.valueAsNumber;
+  const library = ui.library.value;
+  busy = true;
+  renderControls();
+  window.setTimeout(() => {
+    const used = new Set(occupied().map(player => player.clip.file));
+    const candidates = sample.filter(clip => (library === 'all' || clip.nature) && pattern.test(clip.file) && !used.has(clip.file));
+    let added = 0;
+    slots = slots.map(player => {
+      if (player || !candidates.length) return player;
+      const [clip] = candidates.splice(Math.floor(Math.random() * candidates.length),1);
+      added++;
+      return makePlayer(clip,startingPosition(clip,mode,minutes));
+    });
+    const empty = slots.length - occupied().length;
+    busy = false;
+    render();
+    notify(empty ? added + '枠を補完しました。未使用の候補が不足し、' + empty + '枠が空いています。' : added + '枠を補完しました。全ての枠が埋まりました。',empty > 0);
+  },280);
+});
+for (const field of layoutFields) field.addEventListener('input',() => {
+  if (occupied().length || !dimsValid()) { renderControls(); return; }
+  slots = Array(ui.cols.valueAsNumber * ui.rows.valueAsNumber).fill(null);
+  render();
+});
+for (const field of [ui.seconds,ui.minutes,ui.mode]) field.addEventListener('input',renderControls);
+function seek(direction) {
+  const seconds = ui.seconds.valueAsNumber;
+  for (const player of occupied()) player.position = Math.min(player.clip.length,Math.max(0,player.position + seconds * direction));
+  refreshTimes();
+  notify(occupied().length + '本を ' + seconds + '秒' + (direction > 0 ? '送りました。' : '戻しました。'));
+}
+ui.back.addEventListener('click',() => seek(-1));
+ui.forward.addEventListener('click',() => seek(1));
+ui.toggle.addEventListener('click',() => {
+  for (const player of occupied()) player.playing = !player.playing;
+  refreshTimes();
+  notify('各動画の再生と一時停止を切り替えました。');
+});
+ui.clean.addEventListener('click',() => {
+  slots.fill(null);
+  render();
+  notify('全ての枠を閉じました。配置を変更できます。');
+  ui.launch.focus();
+});
+setInterval(() => {
+  for (const player of occupied()) {
+    if (!player.playing) continue;
+    player.position = Math.min(player.clip.length,player.position + 1);
+    if (player.position === player.clip.length) player.playing = false;
+  }
+  refreshTimes();
+},1000);
+render();
+</script>
+</body>
+</html>
