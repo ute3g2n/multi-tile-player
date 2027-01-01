@@ -2,7 +2,7 @@ from collections.abc import Callable
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QPoint, QSize, Qt
-from PySide6.QtMultimedia import QVideoFrame, QVideoFrameFormat
+from PySide6.QtMultimedia import QMediaPlayer, QVideoFrame, QVideoFrameFormat
 from PySide6.QtTest import QTest
 from test_playback import FakePlayer
 from test_transport import click, item, point
@@ -24,6 +24,82 @@ def until(condition: Callable[[], bool]):
 
 def rect(node):
     return (node.x(), node.y(), node.width(), node.height())
+
+
+def test_open_loading_waits_for_the_selected_frame_and_disables_open_actions(transport, monkeypatch):
+    window, grid, _, _, _ = transport
+    settings = window.property("settings")
+    assert settings.update("start_mode", "from_start")
+    assert settings.update("minutes", 1)
+    grid.close_all()
+    open_button = item(window, "openButton")
+    initial_width = open_button.width()
+    opening_feedback = []
+    settings.openingChanged.connect(
+        lambda: opening_feedback.append((settings.opening, open_button.property("text"), open_button.isEnabled()))
+    )
+    click(window, "openButton")
+    assert opening_feedback[0] == (True, "読込中", False)
+    first, second = grid.tile_at(0), grid.tile_at(1)
+    first_spinner = item(window, "tileLoading_0")
+    second_spinner = item(window, "tileLoading_1")
+    assert first_spinner.property("running") and second_spinner.property("running")
+    assert open_button.property("text") == "読込中"
+    assert open_button.width() == initial_width
+    assert not open_button.isEnabled()
+    assert not item(window, "openMissingMenuItem").property("enabled")
+    assert not item(window, "reopenAllMenuItem").property("enabled")
+    assert not settings.open_tiles("") and not settings.reopen_tiles("")
+    assert not item(window, "tileVideoOutput_0").isVisible()
+
+    player = first.findChild(FakePlayer)
+    player.loaded()
+    click(window, "tileInput_0")
+    assert not first.wants_playback()
+    player.at = 59_000
+    player.positionChanged.emit(player.at)
+    player.frame(59_000, 59_033)
+    assert first.state == "seeking" and first.positionMs == 59_000
+    assert first_spinner.property("running") and not item(window, "tileVideoOutput_0").isVisible()
+    monkeypatch.setattr(player, "playbackState", lambda: QMediaPlayer.PlaybackState.PlayingState)
+    player.frame(60_000, 60_033)
+    assert first.state == "seeking" and first_spinner.property("running")
+    assert not item(window, "tileVideoOutput_0").isVisible()
+    monkeypatch.setattr(player, "playbackState", lambda: QMediaPlayer.PlaybackState.PausedState)
+    player.playbackStateChanged.emit(QMediaPlayer.PlaybackState.PausedState)
+    until(lambda: not first_spinner.property("running"))
+    assert first.state == "paused" and item(window, "tileVideoOutput_0").isVisible()
+    assert second_spinner.property("running") and not open_button.isEnabled()
+
+    second._timed_out()
+    until(lambda: grid.tile_at(1) is None and open_button.isEnabled())
+    assert not first_spinner.property("running")
+    assert open_button.property("text") == "開く"
+    assert "タイムアウト" in item(window, "applicationMessage").property("text")
+
+
+def test_reopen_and_refill_show_loading_only_on_reserved_tiles(transport):
+    window, grid, (first, second), _, _ = transport
+    grid.close_tile(0)
+    click(window, "openButton")
+    assert item(window, "tileLoading_0").property("running")
+    assert not item(window, "tileLoading_1").property("running")
+    assert grid.tile_at(0) is not first and grid.tile_at(1) is second
+
+    replacement = grid.tile_at(0).findChild(FakePlayer)
+    replacement.loaded()
+    replacement.frame(0, 33)
+    QTest.mouseMove(window, QPoint(20, 2))
+    QTest.mouseMove(window, point(item(window, "openButton")))
+    until(item(window, "reopenAllMenuItem").isVisible)
+    click(window, "reopenAllMenuItem")
+    assert item(window, "tileLoading_0").property("running")
+    assert item(window, "tileLoading_1").property("running")
+    assert grid.tile_at(1) is not second
+
+    click(window, "endAllButton")
+    assert grid.occupied == 0
+    assert item(window, "openButton").property("text") == "開く"
 
 
 def test_toolbar_pin_is_saved_and_restored(transport):

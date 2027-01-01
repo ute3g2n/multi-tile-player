@@ -15,6 +15,7 @@ from .settings import integer, positive_seconds
 
 SLOT_ROLE = Qt.ItemDataRole.UserRole + 1
 CONTROLLER_ROLE = SLOT_ROLE + 1
+OPENING_PENDING_ROLE = CONTROLLER_ROLE + 1
 WHEEL_DETENT = 120
 Sample = Callable[[Sequence[Candidate], int], list[Candidate]]
 
@@ -69,7 +70,11 @@ class TileGrid(QAbstractListModel):
         return 0 if parent.isValid() else len(self._slots)
 
     def roleNames(self) -> dict[int, Any]:
-        return {SLOT_ROLE: b"slotNumber", CONTROLLER_ROLE: b"tileController"}
+        return {
+            SLOT_ROLE: b"slotNumber",
+            CONTROLLER_ROLE: b"tileController",
+            OPENING_PENDING_ROLE: b"openingPending",
+        }
 
     def data(self, index: QModelIndex | QPersistentModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         if not index.isValid() or not 0 <= index.row() < len(self._slots):
@@ -79,6 +84,8 @@ class TileGrid(QAbstractListModel):
             return slot.number
         if role == CONTROLLER_ROLE:
             return slot.tile
+        if role == OPENING_PENDING_ROLE:
+            return slot.pending
         return None
 
     @Property(int, notify=changed)
@@ -314,6 +321,8 @@ class TileGrid(QAbstractListModel):
             self._remove(slot, cast(str, slot.tile.message))
         elif slot.pending and slot.tile.state in ("playing", "paused", "ended"):
             slot.pending = False
+            index = self.index(self._slots.index(slot), 0)
+            self.dataChanged.emit(index, index, [OPENING_PENDING_ROLE])
             self.changed.emit()
 
     def _remove(self, slot: Reservation, message: str = "") -> None:

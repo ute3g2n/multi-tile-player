@@ -109,7 +109,7 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
     legacy.write_text(
         json.dumps({
             "video_folder": str(media), "rows": "1", "cols": "1",
-            "start_mode": "from_start", "show_seek_bars": True,
+            "start_mode": "from_start", "show_seek_bars": True, "show_operation_bar": True,
             "filter_text": rf"\A{re.escape(shortcut.name)}\Z",
         }),
         encoding="utf-8",
@@ -170,9 +170,6 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
             QTest.qWait(45)
             win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP, 0, 0)
             assert wait_for(lambda: win32gui.GetForegroundWindow() == hwnd, 3)
-        def point(x, y):
-            return win32gui.ClientToScreen(hwnd, (round(x * dpi_scale), round(y * dpi_scale)))
-
         controls = Desktop(backend="uia").window(handle=hwnd).wrapper_object()
 
         def find_control(name):
@@ -180,12 +177,6 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
                          if item.element_info.name == name and item.is_enabled()), None)
 
         def control_named(name):
-            win32api.SetCursorPos(point(65, 94))
-            QTest.qWait(75)
-            win32api.SetCursorPos(point(65, 3))
-            QTest.qWait(300)
-            win32api.SetCursorPos(point(65, 18))
-
             control = wait_for(lambda: find_control(name), 4)
             assert control is not None, f"Packaged QML control missing: {name}"
             return control
@@ -225,8 +216,6 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
             item.element_info.name == "00:00:00 / 00:00:30"
             for item in controls.descendants(control_type="Text")
         ), "The move button did not return to the start and pause"
-        control_named("上部バーを常時表示").click_input()
-        assert wait_for(lambda: json.loads(settings.read_text(encoding="utf-8"))["show_operation_bar"])
         control_named("全て再生／一時停止").invoke()
         assert wait_for(lambda: any(
             item.element_info.name == "00:00:01 / 00:00:30"
@@ -247,6 +236,8 @@ def test_frozen_window_migrates_and_draws_in_a_relocated_folder(tmp_path):
         assert shortcut.read_bytes() == shortcut_bytes
         control_named("シークバー").click_input()
         assert wait_for(lambda: not json.loads(settings.read_text(encoding="utf-8"))["show_seek_bars"])
+        control_named("上部バーを常時表示").click_input()
+        assert wait_for(lambda: not json.loads(settings.read_text(encoding="utf-8"))["show_operation_bar"])
     finally:
         if process is not None and process.poll() is None:
             if hwnd:

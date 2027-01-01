@@ -21,8 +21,9 @@ ApplicationWindow {
     property bool barPinned: false
     property bool operationBarOpen: false
     property bool touchControls: presentation.touchAvailable
+    readonly property bool openingVideos: settings.opening || grid.busy
     readonly property bool operationBarPinned: barPinned || settings.values.show_operation_bar
-    readonly property bool keepBarOpen: operationBarPinned || settingsButton.checked || openChoices.visible
+    readonly property bool keepBarOpen: operationBarPinned || settingsButton.checked || openChoices.visible || openingVideos
                                        || edgeHover.hovered || barHover.hovered
                                        || (presentation.keyboardNavigation
                                            && (toolbarFocus.activeFocus || keyboardEntry.activeFocus))
@@ -197,18 +198,25 @@ ApplicationWindow {
                     KeyboardButton {
                         id: openButton
                         objectName: "openButton"
-                        text: "開く"
+                        text: root.openingVideos ? loadingText.text : "開く"
+                        accessibleLabel: root.openingVideos ? "読み込み中" : "開く"
+                        implicitWidth: Math.max(implicitContentWidth, loadingText.width) + leftPadding + rightPadding
                         primary: canFillVacancies
                         compact: true
                         grouped: true
                         hoverEnabled: true
-                        readonly property bool ready: !root.settings.opening && !root.grid.busy
+                        readonly property bool ready: !root.openingVideos
                         readonly property bool validSettings: root.settings.values.video_folder.trim().length > 0
                                                               && root.settings.filter_valid(filterSetting.draftText)
                         readonly property bool canFillVacancies: ready && validSettings
                             && root.grid.occupied < tileGrid.gridColumns * tileGrid.gridRows
                         readonly property bool hasOpenChoices: ready && root.grid.hasReadyTiles
                         enabled: canFillVacancies || hasOpenChoices
+                        TextMetrics {
+                            id: loadingText
+                            font: openButton.contentItem.font
+                            text: "読込中"
+                        }
                         function openVideos(reopen: bool): void {
                             if (reopen ? !hasOpenChoices || !validSettings : !canFillVacancies)
                                 return
@@ -447,12 +455,13 @@ ApplicationWindow {
                 id: assignedTile
                 required property int slotNumber
                 required property var tileController
+                required property bool openingPending
                 objectName: "playbackTile_" + slotNumber
                 x: (slotNumber % tileGrid.gridColumns) * (tileGrid.tileWidth + tileGrid.gap)
                 y: Math.floor(slotNumber / tileGrid.gridColumns) * (tileGrid.tileHeight + tileGrid.gap)
                 width: tileGrid.tileWidth
                 height: tileGrid.tileHeight
-                visible: assignedTile.tileController.state !== "empty" && width >= 3 && height >= 3
+                visible: (openingPending || tileController.state !== "empty") && width >= 3 && height >= 3
                 color: "black"
                 clip: true
                 activeFocusOnTab: true
@@ -477,6 +486,7 @@ ApplicationWindow {
                     id: tileInput
                     objectName: "tileInput_" + assignedTile.slotNumber
                     anchors.fill: parent
+                    enabled: !assignedTile.openingPending
                     acceptedButtons: Qt.LeftButton
                     onClicked: function(mouse) {
                         const point = Qt.point(mouse.x, mouse.y)
@@ -501,9 +511,31 @@ ApplicationWindow {
                     anchors.left: parent.left
                     anchors.right: controls.left
                     anchors.margins: 4
-                    text: assignedTile.tileController.message || (assignedTile.tileController.state === "loading" ? "読み込み中…" : "")
+                    text: assignedTile.tileController.message
                     wrapMode: Text.Wrap
                     color: "white"
+                }
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 4
+                    visible: assignedTile.openingPending
+                    BusyIndicator {
+                        objectName: "tileLoading_" + assignedTile.slotNumber
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.min(32, assignedTile.width, assignedTile.height)
+                        height: width
+                        padding: 0
+                        running: assignedTile.openingPending && assignedTile.visible
+                        palette.dark: root.palette.highlight
+                        Accessible.name: "読み込み中"
+                    }
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: assignedTile.width >= 88 && assignedTile.height >= 62
+                        text: "読み込み中…"
+                        color: root.palette.windowText
+                        font.pixelSize: 11
+                    }
                 }
                 Item {
                     id: controls

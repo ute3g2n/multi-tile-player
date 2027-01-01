@@ -117,7 +117,7 @@ def playback(app):
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
-def test_opens_paused_at_the_requested_frame_then_retains_on_end_and_replays(playback):
+def test_opens_paused_at_the_requested_frame_then_retains_on_end_and_replays(playback, monkeypatch):
     controller, players = playback
     assert controller.open_media(Path("test.mkv"), "test", "from_start", 1)
     player = players[-1]
@@ -131,7 +131,16 @@ def test_opens_paused_at_the_requested_frame_then_retains_on_end_and_replays(pla
     assert player.audioOutput().isMuted()
     player.frame(0, 33)
     assert not controller.frameVisible
-    player.frame(60_000, 60_033)
+    pause_player = player.pause
+
+    def pause_before_showing_frame():
+        assert controller.state == "seeking"
+        assert not controller.frameVisible
+        pause_player()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(player, "pause", pause_before_showing_frame)
+        player.frame(60_000, 60_033)
     assert controller.state == "paused" and controller.frameVisible
     assert player.calls[-1] == ("pause",)
     assert not controller.wants_playback()
