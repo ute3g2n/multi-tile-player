@@ -130,7 +130,8 @@ def test_candidate_open_uses_editable_presets_and_history(app, tmp_path):
         QTest.keyClick(window, Qt.Key.Key_O)
         click("openButton")
         assert store.load().filter_history == ("two",)
-        assert "候補 1 件" in child(window, "candidateStatus").property("text")
+        assert window.findChild(QObject, "candidateStatus") is None
+        assert not child(window, "scanIssues").property("text")
         click("hashPreset")
         field.forceActiveFocus()
         QTest.keyClick(window, Qt.Key.Key_Return)

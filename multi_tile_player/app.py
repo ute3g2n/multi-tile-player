@@ -97,9 +97,7 @@ class SettingsController(QObject):
             return False
         self.candidate_scan = result
         counts = Counter(issue.reason for issue in result.issues)
-        summary = [f"候補 {len(result.candidates)} 件"]
-        summary.extend(f"{reason.value} {count} 件" for reason, count in counts.items())
-        self._candidate_status = " ／ ".join(summary)
+        self._candidate_status = " ／ ".join(f"{reason.value} {count} 件" for reason, count in counts.items())
         self.candidateStatusChanged.emit()
         return True
 

@@ -36,11 +36,12 @@ def test_overlays_hover_touch_and_setting_leave_video_geometry_unchanged(transpo
 
     QTest.mouseMove(window, QPoint(window.width() // 2, 2))
     until(lambda: window.property("operationBarOpen"))
-    assert item(window, "operationBar").property("background").property("color").alpha() < 255
+    assert item(window, "operationBar").property("background").property("color").alpha() < 0xB0
     assert not item(window, "tileSeek_0").isVisible() and not item(window, "tileSeek_1").isVisible()
     click(window, "showSeekBarsCheck")
     assert store.load().show_seek_bars
     assert all(item(window, f"tileInfo_{index}").isVisible() for index in (0, 1))
+    assert item(window, "tileInfo_0").property("color").alpha() < 0xDC
     assert all(item(window, f"tileFileName_{index}").property("text") == tiles[index].name for index in (0, 1))
     assert "/" in item(window, "tileTime_0").property("text")
     assert not item(window, "tileClose_1").isVisible()
@@ -59,6 +60,7 @@ def test_overlays_hover_touch_and_setting_leave_video_geometry_unchanged(transpo
     until(lambda: not window.property("operationBarOpen"))
     click(window, "revealControls")
     until(lambda: window.property("operationBarOpen"))
+    assert item(window, "tileClose_0").parentItem().y() >= item(window, "operationBar").height()
     click(window, "settingsButton")
     assert item(window, "settingsPanel").isVisible()
     assert tuple(rect(node) for node in (view, first, second)) == initial

@@ -28,6 +28,10 @@ ApplicationWindow {
     readonly property alias transportSeekSeconds: seekSeconds.draftText
     readonly property bool transportPickerOpen: filterHistory.popup.visible
                                                 || startMode.popup.visible || toolbarMode.popup.visible
+    readonly property color controlSurface: "#b5192028"
+    readonly property color controlHover: "#e32d3a46"
+    readonly property color controlLine: "#3d9cabc0"
+    readonly property color overlayText: "#f1f4f8"
     onKeepBarOpenChanged: {
         if (keepBarOpen) {
             hideBar.stop()
@@ -113,10 +117,13 @@ ApplicationWindow {
             id: operationBar
             objectName: "operationBar"
             width: parent.width
-            height: barFlow.implicitHeight + 8
+            height: barFlow.implicitHeight + 12
             background: Rectangle {
-                color: "#b00b0f18"
-                border.color: "#526481"
+                color: "#44090e15"
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#55090e15" }
+                    GradientStop { position: 1; color: "#00090e15" }
+                }
             }
             HoverHandler {
                 id: barHover
@@ -126,35 +133,36 @@ ApplicationWindow {
             Flow {
                 id: barFlow
                 x: 8
-                y: 4
+                y: 6
                 width: Math.max(0, parent.width - 16)
                 spacing: 6
+                readonly property real spareWidth: width - startControls.width - transportControls.width
+                                                   - timingControls.width - viewControls.width - 4 * spacing
 
-                Row {
-                    spacing: 5
-                    Label {
-                        text: "開始モード"
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: root.palette.midlight
-                        font.pixelSize: 12
-                    }
-                    StartModePicker { id: toolbarMode; objectName: "toolbarStartMode" }
+                ControlGroup {
+                    id: startControls
+                    StartModePicker { id: toolbarMode; objectName: "toolbarStartMode"; compact: true }
                     SettingField {
                         id: toolbarMinutes
                         key: "minutes"
-                        caption: "N（分）"
+                        caption: "開始位置（分）"
+                        shortCaption: "分"
                         fieldName: "toolbarMinutesField"
                         inlineCaption: true
-                        inputWidth: 45
+                        captionAfter: true
+                        compact: true
+                        inputWidth: 32
                         enabled: root.settings.values.start_mode !== "random"
                     }
                 }
-                Row {
-                    spacing: 5
+                ControlGroup {
+                    id: transportControls
                     KeyboardButton {
                         objectName: "openButton"
                         text: "開く"
                         primary: true
+                        compact: true
+                        grouped: true
                         enabled: !root.settings.opening && !root.grid.busy
                                  && root.grid.occupied < tileGrid.gridColumns * tileGrid.gridRows
                                  && root.settings.values.video_folder.trim().length > 0
@@ -169,6 +177,8 @@ ApplicationWindow {
                     KeyboardButton {
                         objectName: "allSeekBack"
                         text: "◀◀"
+                        compact: true
+                        grouped: true
                         accessibleLabel: "秒戻し"
                         hint: "秒戻し（←）"
                         enabled: root.grid.occupied > 0 && root.settings.seconds_valid(seekSeconds.draftText)
@@ -177,6 +187,8 @@ ApplicationWindow {
                     KeyboardButton {
                         objectName: "allPlayPause"
                         text: "▶Ⅱ"
+                        compact: true
+                        grouped: true
                         accessibleLabel: "全て再生／一時停止"
                         hint: "全て再生／一時停止（Space）"
                         enabled: root.grid.occupied > 0
@@ -185,6 +197,8 @@ ApplicationWindow {
                     KeyboardButton {
                         objectName: "allSeekForward"
                         text: "▶▶"
+                        compact: true
+                        grouped: true
                         accessibleLabel: "秒送り"
                         hint: "秒送り（→）"
                         enabled: root.grid.occupied > 0 && root.settings.seconds_valid(seekSeconds.draftText)
@@ -193,36 +207,75 @@ ApplicationWindow {
                     KeyboardButton {
                         objectName: "endAllButton"
                         text: "全て終了"
+                        compact: true
+                        grouped: true
                         onClicked: root.presentation.end_all()
                     }
                 }
-                Row {
-                    spacing: 6
+                ControlGroup {
+                    id: timingControls
                     SettingField {
                         id: seekSeconds
                         key: "seek_seconds"
                         caption: "移動秒数"
+                        shortCaption: "移動"
                         fieldName: "seekSecondsField"
                         stepPrefix: "seekSeconds"
                         inlineCaption: true
-                        inputWidth: 48
+                        compact: true
+                        inputWidth: 32
                     }
                     SettingField {
                         id: wheelSeconds
                         key: "wheel_seconds"
                         caption: "ホイール秒数"
+                        shortCaption: "ホイール"
                         fieldName: "wheelSecondsField"
                         stepPrefix: "wheelSeconds"
                         inlineCaption: true
-                        inputWidth: 48
+                        compact: true
+                        inputWidth: 32
                     }
                 }
-                Row {
-                    spacing: 5
+                Item {
+                    width: Math.floor(barFlow.spareWidth)
+                    height: 1
+                    visible: barFlow.spareWidth > 12
+                }
+                ControlGroup {
+                    id: viewControls
                     CheckBox {
                         id: showSeekBars
                         objectName: "showSeekBarsCheck"
-                        text: "シークバー表示"
+                        text: "シークバー"
+                        implicitHeight: 30
+                        leftPadding: 4
+                        rightPadding: 4
+                        spacing: 6
+                        indicator: Rectangle {
+                            x: showSeekBars.leftPadding
+                            y: (showSeekBars.height - height) / 2
+                            implicitWidth: 14
+                            implicitHeight: 14
+                            radius: 4
+                            color: showSeekBars.checked ? root.palette.highlight : root.controlSurface
+                            border.color: showSeekBars.visualFocus ? root.palette.highlight : "#90a2b4"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✓"
+                                color: root.palette.highlightedText
+                                font.pixelSize: 11
+                                font.bold: true
+                                visible: showSeekBars.checked
+                            }
+                        }
+                        contentItem: Text {
+                            text: showSeekBars.text
+                            leftPadding: showSeekBars.indicator.width + showSeekBars.spacing
+                            color: root.overlayText
+                            font.pixelSize: 12
+                            verticalAlignment: Text.AlignVCenter
+                        }
                         Accessible.name: text
                         readonly property bool localTransportKeys: true
                         checked: root.settings.values.show_seek_bars
@@ -235,26 +288,18 @@ ApplicationWindow {
                         id: settingsButton
                         objectName: "settingsButton"
                         text: "設定"
+                        compact: true
+                        grouped: true
                         checkable: true
                     }
                     KeyboardButton {
                         objectName: "fullscreenButton"
                         text: root.presentation.fullScreen ? "全画面を終了" : "全画面"
+                        compact: true
+                        grouped: true
                         enabled: !root.presentation.taskbarPending
                         onClicked: root.presentation.toggle_fullscreen()
                     }
-                }
-                Label {
-                    objectName: "candidateStatus"
-                    text: [root.grid.transportMessage, root.grid.message, root.settings.candidateStatus]
-                          .filter(message => message.length > 0).join(" ／ ")
-                    width: Math.min(implicitWidth, barFlow.width)
-                    color: root.palette.midlight
-                    elide: Text.ElideRight
-                    visible: text.length > 0
-                    HoverHandler { id: statusHover }
-                    ToolTip.visible: statusHover.hovered && truncated
-                    ToolTip.text: text
                 }
             }
         }
@@ -352,6 +397,12 @@ ApplicationWindow {
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.margins: 6
+                    readonly property bool barStaysOpen: root.barPinned || root.touchControls
+                        || settingsButton.checked || root.presentation.keyboardNavigation || root.transportPickerOpen
+                    anchors.topMargin: root.operationBarOpen && barStaysOpen
+                        ? Math.max(6, Math.min(assignedTile.height - height - tileInfo.height - 6,
+                                               toolbarFocus.height - assignedTile.y + 6))
+                        : 6
                     width: closeTileButton.width
                     height: closeTileButton.height
                     visible: assignedTile.localControls
@@ -359,6 +410,7 @@ ApplicationWindow {
                         id: closeTileButton
                         objectName: "tileClose_" + assignedTile.slotNumber
                         text: "×"
+                        compact: true
                         accessibleLabel: "動画を閉じる"
                         onClicked: root.grid.close_tile(assignedTile.slotNumber)
                     }
@@ -369,29 +421,48 @@ ApplicationWindow {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: timeRow.height + positionSlider.height + 2
-                    color: "#dc0b101b"
+                    height: timeRow.height + positionSlider.height + 3
+                    color: "#74090e15"
+                    clip: true
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: "#00090e15" }
+                        GradientStop { position: 0.35; color: "#8c090e15" }
+                        GradientStop { position: 1; color: tileInfo.color }
+                    }
                     visible: root.settings.values.show_seek_bars || assignedTile.localControls
                     RowLayout {
                         id: timeRow
+                        readonly property bool showTitle: width >= tileTime.implicitWidth + 38
                         anchors.left: parent.left
                         anchors.right: parent.right
-                        anchors.margins: 6
+                        anchors.top: parent.top
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        anchors.topMargin: 2
                         spacing: 6
                         Label {
                             objectName: "tileFileName_" + assignedTile.slotNumber
                             text: assignedTile.tileController.name
                             font.pixelSize: 11
                             elide: Text.ElideRight
+                            visible: timeRow.showTitle
                             Layout.fillWidth: true
-                            color: root.palette.midlight
+                            color: "#e2e9f1"
                         }
                         Label {
+                            id: tileTime
                             objectName: "tileTime_" + assignedTile.slotNumber
-                            text: root.formatTime(assignedTile.tileController.positionMs) + " / "
-                                  + root.formatTime(assignedTile.tileController.durationMs)
+                            readonly property string currentTime: root.formatTime(assignedTile.tileController.positionMs)
+                            readonly property string totalTime: root.formatTime(assignedTile.tileController.durationMs)
+                            text: timeRow.width >= 103 ? currentTime + " / " + totalTime : currentTime
+                            Accessible.name: currentTime + " / " + totalTime
+                            elide: Text.ElideRight
+                            Layout.fillWidth: !timeRow.showTitle
+                            Layout.minimumWidth: 0
+                            Layout.maximumWidth: Math.max(0, timeRow.width)
+                            horizontalAlignment: Text.AlignRight
                             font.pixelSize: 11
-                            color: root.palette.midlight
+                            color: root.overlayText
                         }
                     }
                   Slider {
@@ -400,7 +471,10 @@ ApplicationWindow {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    height: 14
+                    height: 15
+                    leftPadding: 8
+                    rightPadding: 8
+                    hoverEnabled: true
                     to: Math.max(1, assignedTile.tileController.durationMs)
                     enabled: assignedTile.tileController.durationMs > 0 && ["playing", "paused", "ended"].includes(assignedTile.tileController.state)
                     live: false
@@ -410,19 +484,22 @@ ApplicationWindow {
                         y: positionSlider.topPadding + (positionSlider.availableHeight - height) / 2
                         width: positionSlider.availableWidth
                         height: 2
-                        color: "#68728b"
+                        radius: 1
+                        color: positionSlider.hovered || positionSlider.visualFocus ? "#a9c1ccda" : "#60c1ccda"
                         Rectangle {
                             width: positionSlider.visualPosition * parent.width
                             height: parent.height
-                            color: root.palette.highlight
+                            radius: 1
+                            color: positionSlider.hovered || positionSlider.visualFocus ? root.palette.highlight : "#bac7ef92"
                         }
                     }
                     handle: Rectangle {
                         x: positionSlider.leftPadding + positionSlider.visualPosition
                            * (positionSlider.availableWidth - width)
                         y: positionSlider.topPadding + (positionSlider.availableHeight - height) / 2
-                        implicitWidth: 9
-                        implicitHeight: 9
+                        implicitWidth: positionSlider.hovered || positionSlider.pressed || positionSlider.visualFocus ? 9 : 6
+                        implicitHeight: implicitWidth
+                        visible: positionSlider.hovered || positionSlider.pressed || positionSlider.visualFocus
                         radius: width / 2
                         color: root.palette.highlight
                     }
@@ -536,6 +613,14 @@ ApplicationWindow {
                     caption: "動画フォルダー"
                     fieldName: "folderField"
                 }
+                Label {
+                    objectName: "scanIssues"
+                    text: root.settings.candidateStatus
+                    visible: text.length > 0
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    color: root.palette.midlight
+                }
                 SettingField {
                     id: filterSetting
                     key: "filter_text"
@@ -635,14 +720,72 @@ ApplicationWindow {
             .map(value => String(value).padStart(2, "0")).join(":")
     }
 
+    component ControlGroup: Control {
+        id: controlGroup
+        default property alias controls: controlRow.data
+        leftPadding: 3
+        rightPadding: 3
+        implicitWidth: controlRow.implicitWidth + leftPadding + rightPadding
+        implicitHeight: controlRow.implicitHeight
+        background: Rectangle {
+            radius: 8
+            color: "#9c0f1720"
+        }
+        contentItem: Row { id: controlRow; spacing: 3 }
+    }
+
     component StartModePicker: ComboBox {
         id: modePicker
+        property bool compact: false
         implicitHeight: 30
         readonly property bool localTransportKeys: true
         readonly property var modes: ["random", "from_start", "from_end"]
         Accessible.name: "開始モード"
         model: ["ランダム", "先頭から N 分後", "末尾の N 分前"]
         currentIndex: modes.indexOf(root.settings.values.start_mode)
+        displayText: compact ? (["ランダム", "先頭から", "末尾から"][Math.max(0, currentIndex)]) : currentText
+        popup.width: Math.max(modePicker.width, 155)
+        font.pixelSize: compact ? 12 : 14
+        popup.padding: 4
+        popup.background: Rectangle {
+            radius: 8
+            color: "#f0161f2a"
+            border.color: root.controlLine
+        }
+        delegate: ItemDelegate {
+            id: modeOption
+            required property int index
+            required property string modelData
+            text: modelData
+            width: modePicker.popup.availableWidth
+            implicitHeight: 30
+            leftPadding: 9
+            highlighted: modePicker.highlightedIndex === index
+            contentItem: Text {
+                text: modeOption.text
+                color: modeOption.index === modePicker.currentIndex ? root.palette.highlight : root.overlayText
+                font.pixelSize: 12
+                verticalAlignment: Text.AlignVCenter
+            }
+            background: Rectangle {
+                radius: 5
+                color: modeOption.highlighted ? root.controlHover : "transparent"
+            }
+        }
+        indicator: Text {
+            x: modePicker.width - width - 9
+            y: (modePicker.height - height) / 2
+            text: "▾"
+            color: root.overlayText
+            font.pixelSize: 13
+        }
+        background: Rectangle {
+            implicitWidth: modePicker.compact ? 80 : 140
+            radius: 6
+            color: modePicker.hovered ? root.controlHover : modePicker.compact ? "transparent" : root.controlSurface
+            border.color: modePicker.visualFocus ? root.palette.highlight
+                        : modePicker.compact ? "transparent" : root.controlLine
+        }
         onActivated: function(index) {
             root.settings.update("start_mode", modes[index])
             currentIndex = Qt.binding(function() {
@@ -656,15 +799,21 @@ ApplicationWindow {
         property string accessibleLabel: text
         property string hint: ""
         property bool primary: false
+        property bool compact: false
+        property bool grouped: false
+        property int labelSize: compact ? 12 : 14
         implicitHeight: 30
         padding: 6
         Accessible.name: accessibleLabel
         background: Rectangle {
             implicitWidth: 28
             radius: 6
-            color: keyButton.primary ? (keyButton.enabled ? root.palette.highlight : "#384637")
-                   : (keyButton.hovered || keyButton.checked ? "#384156" : root.palette.button)
-            border.color: keyButton.visualFocus ? root.palette.highlight : root.palette.mid
+            color: keyButton.primary ? (keyButton.enabled ? root.palette.highlight : "#333d47")
+                   : (keyButton.hovered || keyButton.checked ? root.controlHover
+                      : keyButton.grouped ? "transparent"
+                      : keyButton.compact ? root.controlSurface : root.palette.button)
+            border.color: keyButton.visualFocus ? root.palette.highlight
+                        : keyButton.grouped ? "transparent" : keyButton.compact ? root.controlLine : root.palette.mid
         }
         contentItem: Text {
             text: keyButton.text
@@ -672,6 +821,7 @@ ApplicationWindow {
             verticalAlignment: Text.AlignVCenter
             color: keyButton.primary && keyButton.enabled ? root.palette.highlightedText : root.palette.buttonText
             opacity: keyButton.enabled ? 1 : 0.55
+            font.pixelSize: keyButton.labelSize
             font.weight: Font.DemiBold
         }
         ToolTip.text: hint
@@ -695,6 +845,9 @@ ApplicationWindow {
         property string stepPrefix: ""
         property int inputWidth: 0
         property bool inlineCaption: false
+        property bool compact: false
+        property bool captionAfter: false
+        property string shortCaption: caption
         readonly property alias draftText: field.text
         function commitDraft(): bool {
             if (!enabled || !field.edited)
@@ -717,9 +870,17 @@ ApplicationWindow {
         columnSpacing: 4
         rowSpacing: 2
 
-        Label { text: setting.caption; color: root.palette.midlight; font.pixelSize: 12 }
+        Label {
+            text: setting.shortCaption
+            Layout.column: setting.captionAfter ? 1 : 0
+            Layout.row: 0
+            color: setting.compact ? root.overlayText : root.palette.midlight
+            font.pixelSize: 12
+        }
         RowLayout {
           Layout.fillWidth: true
+          Layout.column: setting.captionAfter || !setting.inlineCaption ? 0 : 1
+          Layout.row: setting.inlineCaption ? 0 : 1
           spacing: 2
           TextField {
             id: field
@@ -729,6 +890,15 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.preferredWidth: setting.inputWidth || implicitWidth
             Layout.preferredHeight: 30
+            horizontalAlignment: setting.compact ? Text.AlignHCenter : Text.AlignLeft
+            leftPadding: setting.compact ? 4 : 6
+            rightPadding: setting.compact ? 4 : 6
+            font.pixelSize: setting.compact ? 12 : 14
+            background: Rectangle {
+                radius: 6
+                color: setting.compact ? "#6a00060e" : root.palette.base
+                border.color: field.activeFocus ? root.palette.highlight : root.controlLine
+            }
             readonly property string savedText: root.settings.values[setting.key]
             property bool edited: false
             text: savedText
@@ -745,13 +915,16 @@ ApplicationWindow {
           }
           ColumnLayout {
               visible: setting.stepPrefix.length > 0
-              spacing: 1
+              spacing: setting.compact ? 0 : 1
            KeyboardButton {
               objectName: setting.stepPrefix + "Up"
               text: "▲"
               accessibleLabel: setting.caption + "を5秒増やす"
-              Layout.preferredWidth: 23
+              Layout.preferredWidth: setting.compact ? 19 : 23
               Layout.preferredHeight: 15
+              compact: setting.compact
+              grouped: setting.compact
+              labelSize: setting.compact ? 10 : 14
               padding: 1
               onClicked: {
                   if (root.settings.step_seconds(setting.key, field.text, 1))
@@ -762,8 +935,11 @@ ApplicationWindow {
               objectName: setting.stepPrefix + "Down"
               text: "▼"
               accessibleLabel: setting.caption + "を5秒減らす"
-              Layout.preferredWidth: 23
+              Layout.preferredWidth: setting.compact ? 19 : 23
               Layout.preferredHeight: 15
+              compact: setting.compact
+              grouped: setting.compact
+              labelSize: setting.compact ? 10 : 14
               padding: 1
               onClicked: {
                   if (root.settings.step_seconds(setting.key, field.text, -1))
