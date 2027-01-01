@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEvent, QSize
-from PySide6.QtMultimedia import QMediaPlayer, QVideoFrame, QVideoFrameFormat, QVideoSink
+from PySide6.QtMultimedia import QMediaMetaData, QMediaPlayer, QVideoFrame, QVideoFrameFormat, QVideoSink
 
 pytestmark = pytest.mark.unit
 
@@ -41,6 +41,8 @@ class FakePlayer(QMediaPlayer):
         self.length = 180_000
         self.at = 0
         self.can_seek = True
+        self.track_duration = 0
+        self.fail_on_pause = False
 
     def setSource(self, source):
         self.calls.append(("source", source.toLocalFile()))
@@ -50,6 +52,16 @@ class FakePlayer(QMediaPlayer):
 
     def hasVideo(self):
         return True
+
+    def activeVideoTrack(self):
+        return 0 if self.track_duration else -1
+
+    def videoTracks(self):
+        if not self.track_duration:
+            return []
+        track = QMediaMetaData()
+        track.insert(QMediaMetaData.Key.Duration, self.track_duration)
+        return [track]
 
     def isSeekable(self):
         return self.can_seek
@@ -67,6 +79,8 @@ class FakePlayer(QMediaPlayer):
 
     def pause(self):
         self.calls.append(("pause",))
+        if self.fail_on_pause:
+            self.errorOccurred.emit(self.Error.ResourceError, "pause failed")
 
     def stop(self):
         self.calls.append(("stop",))
@@ -80,7 +94,8 @@ class FakePlayer(QMediaPlayer):
     def frame(self, start_ms, end_ms):
         frame = QVideoFrame(QVideoFrameFormat(QSize(16, 16), QVideoFrameFormat.PixelFormat.Format_YUV420P))
         frame.setStartTime(start_ms * 1000)
-        frame.setEndTime(end_ms * 1000)
+        if end_ms is not None:
+            frame.setEndTime(end_ms * 1000)
         self.videoSink().setVideoFrame(frame)
 
 
@@ -182,3 +197,47 @@ def test_unseekable_start_reports_reason_and_stays_hidden(playback):
     assert controller.state == "failed"
     assert not controller.frameVisible
     assert "シーク" in controller.message
+
+
+def test_tail_cue_retains_valid_frame_without_end_timestamp(playback):
+    controller, players = playback
+    controller.open_media(Path("test.mkv"), "test", "from_end", 0)
+    player = players[-1]
+    player.track_duration = 178_000
+    player.loaded()
+    assert controller.durationMs == 178_000
+    assert player.calls[-2:] == [("seek", 177_699), ("play",)]
+    player.frame(177_900, None)
+    player.videoSink().setVideoFrame(QVideoFrame())
+    player.ended()
+    assert controller.state == "ended" and controller.frameVisible
+
+
+def test_tail_cue_without_any_valid_frame_reports_failure(playback):
+    controller, players = playback
+    controller.open_media(Path("test.mkv"), "test", "from_end", 0)
+    player = players[-1]
+    player.loaded()
+    player.videoSink().setVideoFrame(QVideoFrame())
+    player.ended()
+    assert controller.state == "failed" and not controller.frameVisible
+    assert "映像を表示できません" in controller.message
+
+
+@pytest.mark.parametrize("during_seek", [False, True])
+def test_synchronous_pause_failure_cannot_restore_released_state(playback, during_seek):
+    controller, players = playback
+    controller.open_media(Path("test.mkv"), "test", "random", 0)
+    player = players[-1]
+    player.loaded()
+    player.frame(0, 33)
+    if during_seek:
+        controller.toggle()
+        assert controller.seek(60_000)
+        player.fail_on_pause = True
+        player.frame(60_000, 60_033)
+    else:
+        player.fail_on_pause = True
+        controller.toggle()
+    assert controller.state == "failed" and not controller.frameVisible
+    assert "pause failed" in controller.message

@@ -136,11 +136,30 @@ ApplicationWindow {
                 enabled: root.playback.durationMs > 0 && ["playing", "paused", "ended"].includes(root.playback.state)
                 live: false
                 Accessible.name: "再生位置"
-                Binding on value {
-                    value: root.playback.positionMs
-                    when: !positionSlider.pressed
+                property real valueBeforePress: 0
+                function submitSeek(): void {
+                    if (!root.playback.seek(value))
+                        value = root.playback.positionMs
                 }
-                onMoved: root.playback.seek(value)
+                onPressedChanged: {
+                    if (pressed)
+                        valueBeforePress = value
+                    else if (value !== valueBeforePress)
+                        submitSeek()
+                    else
+                        value = root.playback.positionMs
+                }
+                onMoved: {
+                    if (!pressed)
+                        submitSeek()
+                }
+                Connections {
+                    target: root.playback
+                    function onPositionChanged() {
+                        if (!positionSlider.pressed)
+                            positionSlider.value = root.playback.positionMs
+                    }
+                }
             }
         }
     }

@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QEventLoop, QObject, QPointF, QTimer, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QObject, QPointF, QTimer, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -66,6 +66,8 @@ def main():
     assert 59_900 <= playback.positionMs < 62_000, playback.positionMs
     player = playback.findChild(QObject, "tileMediaPlayer")
     assert player.hasAudio() and player.audioOutput() is not None and not player.audioOutput().isMuted()
+    assert playback.durationMs == 62_000
+
     def center():
         return color_at(window, tile, tile.width() / 2, tile.height() / 2)
 
@@ -81,8 +83,17 @@ def main():
     assert wait_for(window.frameSwapped, lambda: center().red() > 170)
     click(window, "tilePlayPause")
     assert playback.state == "paused"
-    assert playback.seek(61_000)
-    assert wait_for(playback.changed, lambda: playback.state == "paused"), playback.message
+    slider = child(window, "tileSeek")
+    handle_width = slider.property("handle").width()
+    slider_position = (
+        slider.property("leftPadding") + handle_width / 2
+        + (slider.property("availableWidth") - handle_width) * 61_000 / playback.durationMs
+    )
+    target = slider.mapToScene(QPointF(slider_position, slider.height() / 2))
+    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, target.toPoint())
+    assert wait_for(
+        playback.changed, lambda: playback.state == "paused" and 60_000 <= playback.positionMs < 62_000,
+    ), (playback.state, playback.positionMs, playback.message)
     assert wait_for(window.frameSwapped, lambda: center().blue() > 170)
     assert playback.seek(playback.durationMs)
     assert wait_for(playback.changed, lambda: playback.state == "ended"), playback.message
@@ -98,6 +109,9 @@ def main():
     assert wait_for(playback.changed, lambda: playback.state == "ended"), playback.message
     assert wait_for(window.frameSwapped, lambda: center().blue() > 170)
     click(window, "tileClose")
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert playback.findChild(QObject, "tileMediaPlayer") is None
+    media.rename(media.with_name("released.mp4"))
     window.close()
     app.processEvents()
 

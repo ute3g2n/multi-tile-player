@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QMetaObject, QObject, Property, QTimer, QUrl, Signal, SignalInstance, Slot
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer, QVideoFrame, QVideoSink
+from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer, QVideoFrame, QVideoSink
 
 MINUTE_MS = 60_000
 LOAD_TIMEOUT_MS = 8000
@@ -17,6 +17,7 @@ END_PREROLL_MS = 300
 class StartPosition:
     position_ms: int
     duration_unknown: bool = False
+    at_end: bool = False
 
 
 def start_position(
@@ -29,13 +30,24 @@ def start_position(
         return StartPosition(choose(0, limit) if limit > 0 else 0)
     offset = minutes * MINUTE_MS
     position = offset if mode == "from_start" else duration_ms - offset
-    return StartPosition(max(0, min(position, duration_ms - 1)))
+    return StartPosition(max(0, min(position, duration_ms - 1)), at_end=position >= duration_ms)
 
 
-@dataclass(frozen=True)
+def video_track_duration(player: QMediaPlayer) -> int:
+    index = player.activeVideoTrack()
+    tracks = player.videoTracks()
+    if 0 <= index < len(tracks):
+        duration = tracks[index].value(QMediaMetaData.Key.Duration)
+        if type(duration) is int and duration > 0:
+            return duration
+    return 0
+
+
+@dataclass
 class Cue:
     target_ms: int
     next_state: str
+    saw_tail_frame: bool = False
 
 
 class TilePlayback(QObject):
@@ -59,6 +71,7 @@ class TilePlayback(QObject):
         self._name = ""
         self._mode = "random"
         self._minutes = 0
+        self._video_duration = 0
         self._timeout = QTimer(self)
         self._timeout.setSingleShot(True)
         self._timeout.timeout.connect(self._timed_out)
@@ -81,11 +94,23 @@ class TilePlayback(QObject):
 
     @Property(float, notify=positionChanged)
     def positionMs(self) -> float:
-        return self._player.position() if self._player else 0
+        if self._player is None:
+            return 0
+        duration = self._duration()
+        position = self._player.position()
+        return min(position, duration) if duration > 0 else position
 
     @Property(float, notify=changed)
     def durationMs(self) -> float:
-        return self._player.duration() if self._player else 0
+        return self._duration()
+
+    def _duration(self) -> int:
+        if self._player is None:
+            return 0
+        duration = self._player.duration()
+        if self._video_duration and duration > 0:
+            return min(duration, self._video_duration)
+        return self._video_duration or duration
 
     @Slot(QObject)
     def attach_output(self, output: QObject) -> None:
@@ -128,17 +153,21 @@ class TilePlayback(QObject):
             if not player.hasVideo():
                 self._fail("映像トラックが見つかりません。")
                 return
-            start = start_position(player.duration(), self._mode, self._minutes)
+            self._video_duration = video_track_duration(player)
+            start = start_position(self._duration(), self._mode, self._minutes)
             if start.duration_unknown:
                 self._message = f"{self._name}: 動画の長さを取得できないため先頭から再生します。"
             if start.position_ms and not player.isSeekable():
                 self._fail("指定した開始位置にシークできません。")
                 return
-            at_end = start.position_ms > 0 and start.position_ms == player.duration() - 1
-            self._begin_cue(player, start.position_ms, "ended" if at_end else "playing")
+            self._begin_cue(player, start.position_ms, "ended" if start.at_end else "playing")
         elif status == QMediaPlayer.MediaStatus.EndOfMedia:
             if self._state == "seeking":
-                self._fail("指定位置の映像を表示できませんでした。")
+                cue = self._cue
+                if cue is not None and cue.next_state == "ended" and cue.saw_tail_frame:
+                    self._complete_cue(player, cue, already_stopped=True)
+                else:
+                    self._fail("指定位置の映像を表示できませんでした。")
             elif self._state in ("playing", "paused"):
                 self._state = "ended"
                 self.changed.emit()
@@ -172,19 +201,29 @@ class TilePlayback(QObject):
             return
         target_us = cue.target_ms * 1000
         start_us, end_us = frame.startTime(), frame.endTime()
+        if cue.next_state == "ended":
+            # Some outputs omit the end timestamp. Keep the last valid tail frame
+            # at EOF even when no frame declares a range that contains the target.
+            preroll_us = max(0, target_us - END_PREROLL_MS * 1000)
+            if start_us >= preroll_us or end_us > preroll_us:
+                cue.saw_tail_frame = True
         if start_us >= 0:
             contains_target = start_us <= target_us < end_us
             # A decoder may return the first frame after the requested time.
             close_after = target_us <= start_us <= target_us + 150_000
             if not (contains_target or close_after):
                 return
+        self._complete_cue(player, cue)
+
+    def _complete_cue(self, player: QMediaPlayer, cue: Cue, *, already_stopped: bool = False) -> None:
         self._cancel_cue()
-        if cue.next_state != "playing":
-            player.pause()
-        player.audioOutput().setMuted(False)
         self._frame_visible = True
         self._state = cue.next_state
-        self.changed.emit()
+        if cue.next_state != "playing" and not already_stopped:
+            player.pause()
+        if player is self._player:
+            player.audioOutput().setMuted(False)
+            self.changed.emit()
 
     def _cancel_cue(self) -> None:
         if self._cue is not None and self._sink is not None:
@@ -214,27 +253,29 @@ class TilePlayback(QObject):
             self._begin_cue(player, 0, "playing")
             return
         if self._state == "playing":
-            player.pause()
             self._state = "paused"
+            player.pause()
         elif self._state == "paused":
-            player.play()
             self._state = "playing"
+            player.play()
         else:
             return
-        self.changed.emit()
+        if player is self._player:
+            self.changed.emit()
 
     @Slot(float, result=bool)
     def seek(self, position_ms: float) -> bool:
         player = self._player
         if player is None or self._state not in ("playing", "paused", "ended"):
             return False
-        if not player.isSeekable() or player.duration() <= 0:
+        duration = self._duration()
+        if not player.isSeekable() or duration <= 0:
             self._message = f"{self._name}: シークできません。"
             self.changed.emit()
             return False
-        target = max(0, min(int(position_ms), player.duration() - 1))
+        target = max(0, min(int(position_ms), duration - 1))
         state = "playing" if self._state == "playing" else "paused"
-        if target == player.duration() - 1:
+        if target == duration - 1:
             state = "ended"
         self._begin_cue(player, target, state)
         return True
@@ -243,6 +284,7 @@ class TilePlayback(QObject):
         self._cancel_cue()
         player, self._player = self._player, None
         self._sink = None
+        self._video_duration = 0
         self._frame_visible = False
         if player is not None:
             player.stop()
