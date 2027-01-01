@@ -140,6 +140,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 .reveal:focus-visible { opacity: 1; pointer-events: auto; top: auto; bottom: 8px; }
 .field { display: grid; gap: 4px; margin-top: 7px; color: var(--quiet); font-size: .78rem; min-width: 0; }
 .field :is(input, select) { min-width: 0; width: 100%; min-height: 32px; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); background: var(--bg); padding: 5px 8px; }
+.field output { min-height: 32px; padding: 5px 8px; border: 1px solid var(--edge); border-radius: 7px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .field input:disabled { opacity: .55; }
 .transport .skip-field { display: flex; align-items: center; gap: 4px; margin: 0; }
 .stepper { display: flex; align-items: stretch; height: 30px; border: 1px solid var(--edge); border-radius: 6px; background: var(--bg); }
@@ -218,7 +219,8 @@ a { color: var(--quiet); text-underline-offset: .25em; }
     <label class="field">入力履歴<select id="filter-history"><option value="">履歴から選択</option></select></label>
   </section>
   <section><h3>画面の配置</h3>
-    <div class="pair"><label class="field">横幅 px<input id="width" type="number" min="1" step="1" value="1920"></label><label class="field">高さ px<input id="height" type="number" min="1" step="1" value="1080"></label></div>
+    <div class="pair"><label class="field">横幅 px<output id="width">—</output></label><label class="field">高さ px<output id="height">—</output></label></div>
+    <p class="hint">現在の表示領域から自動取得します。</p>
     <div class="pair"><label class="field">列<input id="cols" type="number" min="1" max="4" step="1" value="2"></label><label class="field">行<input id="rows" type="number" min="1" max="4" step="1" value="2"></label></div>
     <p class="hint" id="layout-hint">全ての枠を閉じると配置を変更できます。</p>
   </section>
@@ -245,11 +247,13 @@ const sample = [
 ];
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(element => [element.id, element]));
 const settingsKey = 'multi-tile-player.settings';
-const preferenceFields = [ui.library,ui.filter,ui.width,ui.height,ui.cols,ui.rows,ui.mode,ui.minutes,ui.seconds];
+const preferenceFields = [ui.library,ui.filter,ui.cols,ui.rows,ui.mode,ui.minutes,ui.seconds];
 function readPreferences() {
   try {
     const saved = JSON.parse(localStorage.getItem(settingsKey) ?? '{}');
-    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+    return Object.fromEntries(preferenceFields.filter(field => typeof saved[field.id] === 'string')
+      .map(field => [field.id,saved[field.id]]));
   } catch { return {}; }
 }
 function validPreference(field) {
@@ -375,6 +379,7 @@ ui.fullscreen.addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', () => {
   ui.fullscreen.textContent = document.fullscreenElement ? '全画面を終了' : '全画面';
+  updateViewSize();
 });
 const makePlayer = (clip, position) => ({ clip, position, playing:false });
 let slots = restoredPreferences
@@ -382,7 +387,7 @@ let slots = restoredPreferences
   : [makePlayer(sample[0],323),makePlayer(sample[1],727),makePlayer(sample[2],812),null];
 let busy = false;
 const occupied = () => slots.filter(Boolean);
-const layoutFields = [ui.width,ui.height,ui.cols,ui.rows];
+const layoutFields = [ui.cols,ui.rows];
 const dimsValid = () => layoutFields.every(field => field.checkValidity() && field.value !== '');
 const numberValid = input => input.value !== '' && input.checkValidity();
 const formatTime = value => [Math.floor(value / 3600),Math.floor(value / 60) % 60,value % 60].map(part => String(part).padStart(2,'0')).join(':');
@@ -390,12 +395,28 @@ const notify = (message, error = false) => {
   ui.status.textContent = message;
   ui.status.classList.toggle('error', error);
 };
+function updateViewSize() {
+  const area = ui.tiles.getBoundingClientRect();
+  const width = Math.round(area.width * window.devicePixelRatio);
+  const height = Math.round(area.height * window.devicePixelRatio);
+  ui.width.value = width;
+  ui.height.value = height;
+  const layout = dimsValid() ? ui.cols.value + '列 × ' + ui.rows.value + '行' : '分割数を確認';
+  ui.dimensions.textContent = width + ' × ' + height + ' px ・ ' + layout;
+}
+function watchPixelRatio() {
+  const query = matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)');
+  query.addEventListener('change', () => {
+    updateViewSize();
+    watchPixelRatio();
+  }, { once:true });
+}
 function renderControls() {
   const count = occupied().length;
   const full = count === slots.length;
   const validLayout = dimsValid();
   ui.count.textContent = count + ' / ' + slots.length + ' 枠';
-  ui.dimensions.textContent = validLayout ? ui.width.value + ' × ' + ui.height.value + ' px ・ ' + ui.cols.value + '列 × ' + ui.rows.value + '行' : '正の整数で配置を指定してください';
+  updateViewSize();
   for (const field of layoutFields) field.disabled = busy || count > 0;
   ui['layout-hint'].textContent = count ? '全ての枠を閉じると配置を変更できます。' : 'モックでは最大4列 × 4行です。';
   ui.minutes.disabled = ui.mode.value === 'random' || busy;
@@ -563,6 +584,8 @@ setInterval(() => {
 },1000);
 render();
 renderFilterHistory();
+new ResizeObserver(updateViewSize).observe(ui.tiles);
+watchPixelRatio();
 </script>
 </body>
 </html>
