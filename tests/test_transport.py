@@ -40,7 +40,12 @@ def click(window, name):
             QTest.qWait(10)
         QTest.mouseMove(window, point(item(window, name.replace("tileClose_", "tileInput_"))))
     if not node.isVisible() and window.property("operationBarOpen") is False:
+        QTest.mouseMove(window, QPoint(4, window.height() - 3))
         QTest.mouseMove(window, QPoint(20, 2))
+        for _ in range(36):
+            if node.isVisible():
+                break
+            QTest.qWait(10)
     position = point(node)
     QTest.mouseMove(window, position)
     QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, position)

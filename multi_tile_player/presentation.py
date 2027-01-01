@@ -102,7 +102,7 @@ class WindowPresentation(QObject):
     @Slot()
     def toggle_fullscreen(self) -> None:
         window = self._window
-        if window is None:
+        if window is None or self._taskbar_pending:
             return
         if self._is_fullscreen():
             self._exit_fullscreen()

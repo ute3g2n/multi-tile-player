@@ -66,7 +66,12 @@ def click(window, name):
         surface = child(window, "tileInput_" + name.rsplit("_", 1)[1])
         QTest.mouseMove(window, surface.mapToScene(QPointF(surface.width() / 2, surface.height() / 2)).toPoint())
     if not item.isVisible():
+        QTest.mouseMove(window, QPoint(4, window.height() - 4))
         QTest.mouseMove(window, QPoint(20, 2))
+        for _ in range(36):
+            if item.isVisible():
+                break
+            QTest.qWait(10)
     point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
     QTest.mouseMove(window, point.toPoint())
     QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point.toPoint())

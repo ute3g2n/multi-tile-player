@@ -120,6 +120,20 @@ def test_keyboard_focus_can_reveal_hidden_bar(transport):
     assert item(window, "openButton").isVisible()
 
 
+def test_touch_reveal_does_not_cover_toolbar_actions_on_a_narrow_window(transport):
+    window, *_ = transport
+    window.resize(360, 320)
+    window.setProperty("touchControls", True)
+    QTest.mouseMove(window, QPoint(20, 2))
+    until(lambda: window.property("operationBarOpen"))
+    reveal = item(window, "revealControls")
+    reveal_center = point(reveal)
+    for name in ("toolbarStartMode", "toolbarMinutesField", "openButton", "fullscreenButton"):
+        control = item(window, name)
+        local = control.mapFromScene(reveal_center)
+        assert not (0 <= local.x() < control.width() and 0 <= local.y() < control.height()), name
+
+
 
 @pytest.mark.parametrize("source", [(160, 90), (160, 120), (90, 160)])
 def test_video_aspect_ratio_is_centered_in_tile_and_survives_resize(transport, source):

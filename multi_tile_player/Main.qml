@@ -84,8 +84,8 @@ ApplicationWindow {
         id: reveal
         objectName: "revealControls"
         z: 5
-        anchors.top: root.barPinned ? undefined : parent.top
-        anchors.bottom: root.barPinned ? parent.bottom : undefined
+        anchors.top: root.operationBarOpen ? undefined : parent.top
+        anchors.bottom: root.operationBarOpen ? parent.bottom : undefined
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.margins: 4
         text: "操作バー"
@@ -127,7 +127,7 @@ ApplicationWindow {
                 id: barFlow
                 x: 8
                 y: 4
-                width: Math.max(0, parent.width - 16 - (root.touchControls ? reveal.width + 4 : 0))
+                width: Math.max(0, parent.width - 16)
                 spacing: 6
 
                 Row {
@@ -240,6 +240,7 @@ ApplicationWindow {
                     KeyboardButton {
                         objectName: "fullscreenButton"
                         text: root.presentation.fullScreen ? "全画面を終了" : "全画面"
+                        enabled: !root.presentation.taskbarPending
                         onClicked: root.presentation.toggle_fullscreen()
                     }
                 }
@@ -465,7 +466,8 @@ ApplicationWindow {
         anchors.rightMargin: 8
         anchors.topMargin: 6
         width: Math.min(parent.width - 16, 330)
-        height: Math.min(620, Math.max(0, parent.height - toolbarFocus.height - 14))
+        height: Math.min(panelContents.implicitHeight + panelHeader.implicitHeight + 2 * padding + 6,
+                         620, Math.max(0, parent.height - toolbarFocus.height - 14))
         padding: 10
         background: Rectangle {
             radius: 9
