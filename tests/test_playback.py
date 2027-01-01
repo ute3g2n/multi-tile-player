@@ -203,6 +203,88 @@ def test_closing_a_tile_cancels_the_scheduled_corrective_seek(playback):
     assert [value for action, *value in player.calls if action == "seek"] == [[60_000]]
 
 
+def test_corrective_seek_allows_time_to_decode_the_preroll(playback):
+    controller, players = playback
+    assert controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 1)
+    player = players[-1]
+    player.loaded()
+    seek_timeout = controller._timeout.interval()
+
+    player.at = 67_800
+    player.frame(67_800, 67_833)
+    QCoreApplication.processEvents()
+
+    command, retry_ms = player.calls[-2]
+    assert command == "seek" and retry_ms < 60_000
+    assert controller._timeout.interval() >= seek_timeout + 60_000 - retry_ms
+
+
+def test_corrective_seek_keeps_paused_preview_muted_until_target(playback):
+    controller, players = playback
+    assert controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 0)
+    player = players[-1]
+    player.loaded()
+    player.frame(0, 33)
+    controller.set_playing(False)
+    assert controller.seek(60_000)
+    assert player.calls[-1] == ("seek", 60_000)
+
+    player.at = 64_600
+    player.frame(64_600, 64_633)
+    QCoreApplication.processEvents()
+    assert player.calls[-1] == ("play",)
+    assert controller.state == "seeking" and not controller.frameVisible
+    assert player.audioOutput().isMuted()
+
+    player.frame(59_990, 60_023)
+    assert player.calls[-1] == ("pause",)
+    assert controller.state == "paused" and controller.frameVisible
+    assert not player.audioOutput().isMuted()
+
+
+def test_play_requested_during_paused_correction_survives_synchronous_frame(playback, monkeypatch):
+    controller, players = playback
+    assert controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 0)
+    player = players[-1]
+    player.loaded()
+    player.frame(0, 33)
+    controller.set_playing(False)
+    assert controller.seek(60_000)
+    player.at = 64_600
+    player.frame(64_600, 64_633)
+    controller.set_playing(True)
+    set_position = player.setPosition
+
+    def deliver_frame_during_seek(position):
+        set_position(position)
+        player.at = 60_000
+        player.frame(60_000, 60_033)
+
+    monkeypatch.setattr(player, "setPosition", deliver_frame_during_seek)
+    QCoreApplication.processEvents()
+    assert controller.state == "playing" and controller.frameVisible
+    assert player.calls[-1] == ("play",)
+    assert not player.audioOutput().isMuted()
+
+
+def test_new_seek_supersedes_a_scheduled_corrective_seek(playback):
+    controller, players = playback
+    assert controller.open_media(Path("synthetic.mts"), "synthetic", "from_start", 1)
+    player = players[-1]
+    player.loaded()
+    player.at = 64_600
+    player.frame(64_600, 64_633)
+    assert controller.seek(80_000)
+
+    QCoreApplication.processEvents()
+    assert player.calls[-2:] == [("seek", 80_000), ("play",)]
+    assert controller.state == "seeking" and not controller.frameVisible
+    assert player.audioOutput().isMuted()
+    player.frame(80_000, 80_033)
+    assert controller.state == "playing" and controller.frameVisible
+    assert not player.audioOutput().isMuted()
+
+
 def test_unknown_duration_falls_back_and_failure_releases_without_stale_updates(playback):
     controller, players = playback
     controller.open_media(Path("unknown.mkv"), "unknown", "from_end", 1)

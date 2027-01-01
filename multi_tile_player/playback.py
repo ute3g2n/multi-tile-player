@@ -12,6 +12,9 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaMetaData, QMediaPlayer, QVi
 MINUTE_MS = 60_000
 LOAD_TIMEOUT_MS = 8000
 END_PREROLL_MS = 300
+FRAME_TOLERANCE_MS = 150
+SEEK_PREROLL_MARGIN_MS = 1000
+MAX_SEEK_OVERSHOOT_MS = 15_000
 
 
 @dataclass(frozen=True)
@@ -48,8 +51,11 @@ def video_track_duration(player: QMediaPlayer) -> int:
 class Cue:
     target_ms: int
     next_state: str
+    seek_ms: int
     saw_tail_frame: bool = False
     paused_preview: bool = False
+    corrections: int = 0
+    correction_pending: bool = False
 
 
 class TilePlayback(QObject):
@@ -187,7 +193,9 @@ class TilePlayback(QObject):
             from_state == "paused" or (self._cue is not None and self._cue.paused_preview)
         )
         self._cancel_cue()
-        cue = Cue(target_ms, next_state, paused_preview=paused_preview)
+        # Let the decoder produce the last frame instead of seeking beyond its timestamp.
+        position = max(0, target_ms - END_PREROLL_MS) if next_state == "ended" else target_ms
+        cue = Cue(target_ms, next_state, position, paused_preview=paused_preview)
         self._cue = cue
         self._state = "seeking"
         self._frame_visible = False
@@ -197,8 +205,6 @@ class TilePlayback(QObject):
         self.changed.emit()
         if self._cue is not cue:
             return
-        # Let the decoder produce the last frame instead of seeking beyond its timestamp.
-        position = max(0, target_ms - END_PREROLL_MS) if next_state == "ended" else target_ms
         if from_state != "loading" or position:
             player.setPosition(position)
         if self._cue is cue and not paused_preview:
@@ -207,7 +213,7 @@ class TilePlayback(QObject):
     @Slot(QVideoFrame)
     def _on_frame(self, frame: QVideoFrame) -> None:
         player, cue = self._player, self._cue
-        if player is None or cue is None or not frame.isValid():
+        if player is None or cue is None or cue.correction_pending or not frame.isValid():
             return
         target_us = cue.target_ms * 1000
         start_us, end_us = frame.startTime(), frame.endTime()
@@ -220,10 +226,37 @@ class TilePlayback(QObject):
         if start_us >= 0:
             contains_target = start_us <= target_us < end_us
             # A decoder may return the first frame after the requested time.
-            close_after = target_us <= start_us <= target_us + 150_000
+            close_after = target_us <= start_us <= target_us + FRAME_TOLERANCE_MS * 1000
             if not (contains_target or close_after):
+                self._correct_overshoot(player, cue, start_us // 1000)
                 return
         self._complete_cue(player, cue)
+
+    def _correct_overshoot(self, player: QMediaPlayer, cue: Cue, frame_ms: int) -> None:
+        drift = frame_ms - cue.target_ms
+        if (
+            cue.next_state == "ended" or cue.corrections >= 2 or cue.seek_ms == 0
+            or not FRAME_TOLERANCE_MS < drift <= MAX_SEEK_OVERSHOOT_MS
+            or abs(player.position() - frame_ms) > FRAME_TOLERANCE_MS
+        ):
+            return
+        # Some indexed seeks land at a later decodable segment. Rewind the
+        # backend request and decode muted up to the original display target.
+        cue.correction_pending = True
+        cue.corrections += 1
+        cue.seek_ms = max(0, cue.seek_ms - drift - SEEK_PREROLL_MARGIN_MS)
+
+        def retry() -> None:
+            if self._cue is not cue or self._player is not player:
+                return
+            cue.correction_pending = False
+            self._timeout.start(LOAD_TIMEOUT_MS + cue.target_ms - cue.seek_ms)
+            player.setPosition(cue.seek_ms)
+            if self._cue is cue:
+                cue.paused_preview = False
+                player.play()
+
+        QTimer.singleShot(0, self, retry)
 
     def _complete_cue(self, player: QMediaPlayer, cue: Cue, *, already_stopped: bool = False) -> None:
         self._cancel_cue()
