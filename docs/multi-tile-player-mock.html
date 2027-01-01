@@ -32,17 +32,25 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   grid-template-rows: repeat(var(--rows, 2), minmax(0, 1fr));
   gap: 2px;
 }
-.tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0d111b; }
+.tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #0d111b; container-type: size; }
 .visual {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
+  background: #000;
+}
+.video-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100cqw, calc(100cqh * var(--video-aspect, 16 / 9)));
+  aspect-ratio: var(--video-aspect, 16 / 9);
   isolation: isolate;
   overflow: hidden;
   background: radial-gradient(ellipse at 73% 16%, var(--glow), transparent 60%), linear-gradient(155deg, var(--scene), #10131f 76%);
 }
-.visual::before, .visual::after {
+.video-frame::before, .video-frame::after {
   content: "";
   position: absolute;
   z-index: -1;
@@ -52,7 +60,7 @@ a { color: var(--quiet); text-underline-offset: .25em; }
   transform: rotate(-17deg);
   box-shadow: 0 0 0 15px #ffffff0a, 0 0 0 32px #ffffff0a, 0 0 0 54px #ffffff0a;
 }
-.visual::after { inset: 48% -22% -95%; transform: rotate(12deg); }
+.video-frame::after { inset: 48% -22% -95%; transform: rotate(12deg); }
 .clip-title { color: #e5eaf6; font-size: clamp(.85rem, 1.7vw, 1.35rem); font-weight: 600; opacity: .7; }
 .play-surface { position: absolute; inset: 0; border: 0; background: transparent; color: inherit; }
 .play-surface:focus-visible { outline-offset: -4px; }
@@ -236,16 +244,16 @@ a { color: var(--quiet); text-underline-offset: .25em; }
 </div>
 <main class="tiles" id="tiles" aria-label="プレーヤー配置"></main>
 <p class="message" id="status" role="status"></p>
-<template id="video-template"><article class="tile"><div class="visual"><strong class="clip-title" aria-hidden="true"></strong><button class="play-surface" type="button" tabindex="-1"></button><button class="dismiss" type="button">×</button></div><div class="tile-info"><input class="seek" type="range" min="0" step="1" tabindex="-1"><div class="time-row"><span class="filename"></span><span class="time"></span></div></div></article></template>
+<template id="video-template"><article class="tile"><div class="visual"><div class="video-frame" aria-hidden="true"><strong class="clip-title"></strong></div><button class="play-surface" type="button" tabindex="-1"></button><button class="dismiss" type="button">×</button></div><div class="tile-info"><input class="seek" type="range" min="0" step="1" tabindex="-1"><div class="time-row"><span class="filename"></span><span class="time"></span></div></div></article></template>
 <template id="empty-template"><article class="tile empty"><strong>空き枠</strong><small></small></article></template>
 <script>
 const sample = [
   { file:'forest_dawn.mp4', title:'霧の森', length:5400, nature:true, scene:'#153a36', glow:'#267569' },
-  { file:'city_lights.mp4', title:'夜の街', length:4320, nature:false, scene:'#282b61', glow:'#5359a1' },
-  { file:'ocean_tide.mkv', title:'青い潮', length:3900, nature:true, scene:'#14355b', glow:'#236985' },
+  { file:'city_lights.mp4', title:'夜の街', length:4320, aspect:4/3, nature:false, scene:'#282b61', glow:'#5359a1' },
+  { file:'ocean_tide.mkv', title:'青い潮', length:3900, aspect:9/16, nature:true, scene:'#14355b', glow:'#236985' },
   { file:'dune_walk.mov', title:'砂丘', length:4800, nature:true, scene:'#603d25', glow:'#996c43' },
-  { file:'street_lines#.mp4', title:'交差点', length:2510, nature:false, scene:'#3e2851', glow:'#77549a' },
-  { file:'studio_take+++.avi', title:'スタジオ', length:2151, nature:false, scene:'#413d25', glow:'#797044' },
+  { file:'street_lines#.mp4', title:'交差点', length:2510, aspect:9/16, nature:false, scene:'#3e2851', glow:'#77549a' },
+  { file:'studio_take+++.avi', title:'スタジオ', length:2151, aspect:4/3, nature:false, scene:'#413d25', glow:'#797044' },
   { file:'railway.mov', title:'車窓', length:3050, nature:false, scene:'#2c3f63', glow:'#566f9d' },
   { file:'architecture#+++.mkv', title:'建築', length:3580, nature:false, scene:'#502d3a', glow:'#905163' },
   { file:'after_rain.mp4', title:'雨上がり', length:2700, nature:false, scene:'#36325d', glow:'#61568d' },
@@ -475,6 +483,7 @@ function renderTiles() {
       return tile;
     }
     tile.dataset.index = index;
+    tile.style.setProperty('--video-aspect',player.clip.aspect ?? 16/9);
     tile.style.setProperty('--scene',player.clip.scene);
     tile.style.setProperty('--glow',player.clip.glow);
     tile.querySelector('.clip-title').textContent = player.clip.title;
