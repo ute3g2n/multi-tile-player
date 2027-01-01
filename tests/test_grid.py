@@ -5,7 +5,13 @@ from PySide6.QtCore import QCoreApplication, QEvent, QObject
 from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
 
 from multi_tile_player.candidates import Candidate, scan_candidates
-from multi_tile_player.grid import OPENING_PENDING_ROLE, OPENING_QUEUED_ROLE, SLOT_ROLE
+from multi_tile_player.grid import (
+    MOVING_PENDING_ROLE,
+    MOVING_QUEUED_ROLE,
+    OPENING_PENDING_ROLE,
+    OPENING_QUEUED_ROLE,
+    SLOT_ROLE,
+)
 from multi_tile_player.playback import TilePlayback
 
 pytestmark = pytest.mark.unit
@@ -120,6 +126,127 @@ def test_twenty_tiles_start_five_and_advance_on_completion_failure_and_close(gri
     QCoreApplication.processEvents()
     assert started_numbers() == list(range(8))
     assert not grid.busy and grid.occupied == 0
+
+
+def test_move_preview_exposes_all_targets_before_pausing_or_seeking(grid, monkeypatch):
+    assert grid.fill(videos(2), 2, 1, "from_start", 0) == 2
+    first, second = attach(grid, range(2))
+    actions = []
+    for index, tile in enumerate((first, second)):
+        tile.notify("playing")
+
+        def pause(playing, index=index, tile=tile):
+            actions.append(("pause", index, playing))
+            tile.notify("paused")
+
+        def seek(target, *, pause=False, index=index, tile=tile):
+            actions.append(("seek", index, pause))
+            tile.notify("seeking")
+            return True
+
+        monkeypatch.setattr(tile, "set_playing", pause)
+        monkeypatch.setattr(tile, "seek", seek)
+
+    def roles(role):
+        return [grid.data(grid.index(i, 0), role) for i in range(grid.rowCount())]
+
+    assert grid.request_move("from_start", "1")
+    assert grid.movePreview and grid.moving
+    assert roles(MOVING_PENDING_ROLE) == [True, True]
+    assert roles(MOVING_QUEUED_ROLE) == [False, False]
+    assert not actions and first.state == second.state == "playing"
+    assert not grid.request_move("from_end", "2")
+    grid.toggle_all()
+    grid.seek_all("5", 1)
+    assert not grid.seek_tile(0, 1000)
+    assert not grid.wheel_tile(0, 120, "2")
+    assert not actions
+
+    grid.finish_move_preview()
+    assert not grid.movePreview and grid.moving
+    assert actions == [("pause", 0, False), ("pause", 1, False), ("seek", 0, True)]
+    assert roles(MOVING_PENDING_ROLE) == [True, True]
+    assert roles(MOVING_QUEUED_ROLE) == [False, True]
+    first.notify("paused")
+    assert roles(MOVING_PENDING_ROLE) == [False, True]
+    QCoreApplication.processEvents()
+    assert actions[-1] == ("seek", 1, True)
+    assert roles(MOVING_QUEUED_ROLE) == [False, False]
+    second.notify("paused")
+    assert not grid.moving and roles(MOVING_PENDING_ROLE) == [False, False]
+
+
+def test_move_dismisses_sync_failure_and_advances_to_next_tile(grid, monkeypatch):
+    assert grid.fill(videos(2), 2, 1, "from_start", 0) == 2
+    first, second = attach(grid, range(2))
+    first.notify("paused")
+    second.notify("paused")
+    monkeypatch.setattr(first, "seek", lambda _, **kwargs: False)
+
+    def seek_second(_, **kwargs):
+        second.notify("seeking")
+        return True
+
+    monkeypatch.setattr(second, "seek", seek_second)
+    grid.move_to_start("from_start", "1")
+    assert not grid.movePreview and grid.moving
+    assert not grid.data(grid.index(0, 0), MOVING_PENDING_ROLE)
+    assert grid.data(grid.index(1, 0), MOVING_PENDING_ROLE)
+    assert "シークできません" in grid.transportMessage
+    assert second.state == "seeking"
+    second.notify("paused", "タイムアウト")
+    assert not grid.moving
+
+
+def test_queued_seek_waits_behind_the_move_preview(grid, monkeypatch):
+    assert grid.fill(videos(2), 2, 1, "from_start", 0) == 2
+    first, second = attach(grid, range(2))
+    calls = []
+    for index, tile in enumerate((first, second)):
+        tile.notify("paused")
+
+        def seek(_, *, pause=False, index=index, tile=tile):
+            calls.append((index, pause))
+            tile.notify("seeking")
+            return True
+
+        monkeypatch.setattr(tile, "seek", seek)
+
+    grid.seek_all("1", 1)
+    assert calls == [(0, False)]
+    assert grid.request_move("from_start", "1")
+    first.notify("paused")
+    QCoreApplication.processEvents()
+    assert grid.movePreview and calls == [(0, False)]
+
+    grid.finish_move_preview()
+    assert calls == [(0, False), (1, True)]
+
+
+@pytest.mark.parametrize("started", [False, True])
+def test_move_cancellation_drops_late_completion_and_clears_waiters(grid, monkeypatch, started):
+    assert grid.fill(videos(2), 2, 1, "from_start", 0) == 2
+    first, second = attach(grid, range(2))
+    first.notify("paused")
+    second.notify("paused")
+    begun = []
+
+    def seek(_, **kwargs):
+        begun.append(first)
+        first.notify("seeking")
+        return True
+
+    monkeypatch.setattr(first, "seek", seek)
+    assert grid.request_move("from_start", "1")
+    if started:
+        grid.finish_move_preview()
+    grid.close_all()
+    grid.finish_move_preview()
+    first.notify("paused")
+    QCoreApplication.processEvents()
+    assert begun == ([first] if started else [])
+    assert not grid.movePreview and not grid.moving
+    assert grid.occupied == 0
 
 
 @pytest.mark.parametrize("closed", [(1,), (0, 2)])

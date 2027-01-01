@@ -197,7 +197,8 @@ class TilePlayback(QObject):
                 self._finish_move_rollback(player)
             return
         cue = self._cue
-        if cue is not None and cue.waiting_for_pause:
+        if (cue is not None and cue.waiting_for_pause
+                and (cue.move_origin is None or player.playbackState() != QMediaPlayer.PlaybackState.PlayingState)):
             self._complete_cue(player, cue, already_stopped=True)
 
     def _media_status(self, player: QMediaPlayer, status: QMediaPlayer.MediaStatus, path: Path) -> None:
@@ -221,7 +222,8 @@ class TilePlayback(QObject):
             if self._state == "seeking":
                 cue = self._cue
                 if cue is not None and cue.completing_pause:
-                    if cue.waiting_for_pause:
+                    if (cue.waiting_for_pause
+                            and player.playbackState() != QMediaPlayer.PlaybackState.PlayingState):
                         self._complete_cue(player, cue, already_stopped=True)
                     return
                 if cue is not None and cue.next_state == "ended" and cue.saw_tail_frame:
@@ -399,8 +401,7 @@ class TilePlayback(QObject):
             player.pause()
             if self._cue is not cue or self._player is not player:
                 return
-            if ((cue.opening or cue.restore_playback_rate is not None)
-                    and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState):
+            if player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
                 cue.waiting_for_pause = True
                 return
             already_stopped = True
@@ -575,6 +576,9 @@ class TilePlayback(QObject):
             state = "ended"
         elif self._cue is None and self._frame_visible and target == player.position():
             if pause:
+                if self._sink is not None and player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+                    self._wait_for_move_pause(player, target, self._sink)
+                    return True
                 had_message = bool(self._message)
                 was_playing = self.wants_playback()
                 self._message = ""
@@ -588,6 +592,18 @@ class TilePlayback(QObject):
         self._message = ""
         self._begin_cue(player, target, state, move_origin=move_origin)
         return True
+
+    def _wait_for_move_pause(self, player: QMediaPlayer, target: int, sink: QVideoSink) -> None:
+        origin = MoveOrigin(target, sink.videoFrame(), self._state == "ended")
+        cue = Cue(target, "paused", target, move_origin=origin, completing_pause=True)
+        self._cue = cue
+        self._state = "seeking"
+        self._message = ""
+        self._timeout.start(cue.timeout_ms)
+        sink.videoFrameChanged.connect(self._on_frame)
+        self.changed.emit()
+        if self._cue is cue and self._player is player:
+            self._complete_cue(player, cue)
 
     def relative_target(self, delta_ms: int, pending_ms: int | None = None) -> int:
         if pending_ms is not None:

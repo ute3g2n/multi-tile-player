@@ -51,6 +51,15 @@ def click(window, name):
     QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, position)
 
 
+def click_move(window, grid):
+    click(window, "moveToStartButton")
+    for _ in range(36):
+        if not grid.movePreview:
+            return
+        QTest.qWait(10)
+    assert not grid.movePreview
+
+
 def wheel(window, slot, dy, dx=0, *, inverted=False, pixels=QPoint(), target="tileInput"):
     local = point(item(window, f"{target}_{slot}"))
     event = QWheelEvent(
@@ -184,7 +193,7 @@ def test_move_button_cues_existing_tiles_and_pauses_them(transport):
     QTest.keyClick(window, Qt.Key.Key_1)
     assert button.property("enabled")
     assert point(button).x() < point(item(window, "openButton")).x()
-    click(window, "moveToStartButton")
+    click_move(window, grid)
     assert second.state == "paused" and not first.wants_playback()
     finish(one)
     finish(two)
@@ -192,7 +201,7 @@ def test_move_button_cues_existing_tiles_and_pauses_them(transport):
     assert first.state == second.state == "paused"
 
     assert settings.update("start_mode", "from_end")
-    click(window, "moveToStartButton")
+    click_move(window, grid)
     finish(one)
     finish(two)
     assert (one.at, two.at) == (120_000, 180_000)
@@ -209,7 +218,7 @@ def test_move_pauses_an_unseekable_tile_and_reports_it(transport):
     settings = window.property("settings")
     assert settings.update("start_mode", "from_start")
     assert settings.update("minutes", 1)
-    click(window, "moveToStartButton")
+    click_move(window, grid)
     finish(two)
     assert (one.at, two.at) == (33_000, 60_000)
     assert first.state == second.state == "paused"
@@ -225,7 +234,7 @@ def test_move_restores_the_previous_frame_after_a_failed_seek(transport, failure
     settings = window.property("settings")
     assert settings.update("start_mode", "from_start")
     assert settings.update("minutes", 1)
-    click(window, "moveToStartButton")
+    click_move(window, grid)
     assert first.state == "seeking"
     if failure == "timeout":
         first._timed_out()

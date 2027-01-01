@@ -22,8 +22,10 @@ ApplicationWindow {
     property bool operationBarOpen: false
     property bool touchControls: presentation.touchAvailable
     readonly property bool openingVideos: settings.opening || grid.busy
+    readonly property string moveStatusText: "移動中"
     readonly property bool operationBarPinned: barPinned || settings.values.show_operation_bar
-    readonly property bool keepBarOpen: operationBarPinned || settingsButton.checked || openChoices.visible || openingVideos
+    readonly property bool keepBarOpen: operationBarPinned || settingsButton.checked || openChoices.visible
+                                       || openingVideos || grid.moving
                                        || edgeHover.hovered || barHover.hovered
                                        || (presentation.keyboardNavigation
                                            && (toolbarFocus.activeFocus || keyboardEntry.activeFocus))
@@ -181,18 +183,26 @@ ApplicationWindow {
                 ControlGroup {
                     id: transportControls
                     KeyboardButton {
+                        id: moveButton
                         objectName: "moveToStartButton"
-                        text: "移動"
+                        text: root.grid.moving ? root.moveStatusText : "移動"
+                        implicitWidth: Math.max(implicitContentWidth, movingText.width) + leftPadding + rightPadding
                         compact: true
                         grouped: true
-                        accessibleLabel: "開いている動画を指定の開始位置へ移動"
+                        accessibleLabel: root.grid.moving ? root.moveStatusText : "開いている動画を指定の開始位置へ移動"
                         hint: "指定の開始位置へ移動して一時停止"
-                        enabled: root.grid.hasReadyTiles && root.settings.values.start_mode !== "random"
+                        enabled: !root.grid.moving && !root.openingVideos
+                                 && root.grid.hasReadyTiles && root.settings.values.start_mode !== "random"
                                  && root.settings.minutes_valid(toolbarMinutes.draftText)
                                  && (!settingsButton.checked || root.settings.minutes_valid(panelMinutes.draftText))
+                        TextMetrics {
+                            id: movingText
+                            font: moveButton.contentItem.font
+                            text: root.moveStatusText
+                        }
                         onClicked: {
                             if (toolbarMinutes.commitDraft() && panelMinutes.commitDraft())
-                                root.grid.move_to_start(root.settings.values.start_mode, toolbarMinutes.draftText)
+                                root.grid.request_move(root.settings.values.start_mode, toolbarMinutes.draftText)
                         }
                     }
                     KeyboardButton {
@@ -205,7 +215,7 @@ ApplicationWindow {
                         compact: true
                         grouped: true
                         hoverEnabled: true
-                        readonly property bool ready: !root.openingVideos
+                        readonly property bool ready: !root.openingVideos && !root.grid.moving
                         readonly property bool validSettings: root.settings.values.video_folder.trim().length > 0
                                                               && root.settings.filter_valid(filterSetting.draftText)
                         readonly property bool canFillVacancies: ready && validSettings
@@ -322,7 +332,8 @@ ApplicationWindow {
                         grouped: true
                         accessibleLabel: "秒戻し"
                         hint: "秒戻し（←）"
-                        enabled: root.grid.occupied > 0 && root.settings.seconds_valid(seekSeconds.draftText)
+                        enabled: !root.grid.moving && root.grid.occupied > 0
+                                 && root.settings.seconds_valid(seekSeconds.draftText)
                         onClicked: root.grid.seek_all(seekSeconds.draftText, -1)
                     }
                     KeyboardButton {
@@ -332,7 +343,7 @@ ApplicationWindow {
                         grouped: true
                         accessibleLabel: "全て再生／一時停止"
                         hint: "全て再生／一時停止（Space）"
-                        enabled: root.grid.occupied > 0
+                        enabled: !root.grid.moving && root.grid.occupied > 0
                         onClicked: root.grid.toggle_all()
                     }
                     KeyboardButton {
@@ -342,7 +353,8 @@ ApplicationWindow {
                         grouped: true
                         accessibleLabel: "秒送り"
                         hint: "秒送り（→）"
-                        enabled: root.grid.occupied > 0 && root.settings.seconds_valid(seekSeconds.draftText)
+                        enabled: !root.grid.moving && root.grid.occupied > 0
+                                 && root.settings.seconds_valid(seekSeconds.draftText)
                         onClicked: root.grid.seek_all(seekSeconds.draftText, 1)
                     }
                     KeyboardButton {
@@ -461,6 +473,8 @@ ApplicationWindow {
                 required property var tileController
                 required property bool openingPending
                 required property bool openingQueued
+                required property bool movingPending
+                required property bool movingQueued
                 objectName: "playbackTile_" + slotNumber
                 x: (slotNumber % tileGrid.gridColumns) * (tileGrid.tileWidth + tileGrid.gap)
                 y: Math.floor(slotNumber / tileGrid.gridColumns) * (tileGrid.tileHeight + tileGrid.gap)
@@ -491,7 +505,7 @@ ApplicationWindow {
                     id: tileInput
                     objectName: "tileInput_" + assignedTile.slotNumber
                     anchors.fill: parent
-                    enabled: !assignedTile.openingPending
+                    enabled: !assignedTile.openingPending && !assignedTile.movingPending
                     acceptedButtons: Qt.LeftButton
                     onClicked: function(mouse) {
                         const point = Qt.point(mouse.x, mouse.y)
@@ -525,12 +539,23 @@ ApplicationWindow {
                     queued: assignedTile.openingQueued
                     visible: assignedTile.openingPending && !root.settings.reopenPreview
                 }
+                Rectangle {
+                    anchors.fill: parent
+                    color: "#55000000"
+                    visible: assignedTile.movingPending
+
+                    TileLoading {
+                        indicatorName: "tileMoveLoading_" + assignedTile.slotNumber
+                        queued: assignedTile.movingQueued
+                        activeText: root.moveStatusText
+                    }
+                }
                 Item {
                     id: controls
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.margins: 6
-                    readonly property bool barStaysOpen: root.operationBarPinned || root.touchControls
+                    readonly property bool barStaysOpen: root.operationBarPinned || root.touchControls || root.grid.moving
                         || settingsButton.checked || root.presentation.keyboardNavigation || root.transportPickerOpen
                     anchors.topMargin: root.operationBarOpen && barStaysOpen
                         ? Math.max(6, Math.min(assignedTile.height - height - tileInfo.height - 6,
@@ -608,7 +633,8 @@ ApplicationWindow {
                     rightPadding: 8
                     hoverEnabled: true
                     to: Math.max(1, assignedTile.tileController.durationMs)
-                    enabled: assignedTile.tileController.durationMs > 0 && ["playing", "paused", "ended"].includes(assignedTile.tileController.state)
+                    enabled: !assignedTile.movingPending && assignedTile.tileController.durationMs > 0
+                             && ["playing", "paused", "ended"].includes(assignedTile.tileController.state)
                     live: false
                     Accessible.name: "再生位置"
                     background: Rectangle {
@@ -692,7 +718,8 @@ ApplicationWindow {
         id: loading
         required property string indicatorName
         property bool queued: false
-        readonly property string status: queued ? "順番待ち" : "読み込み中"
+        property string activeText: "読み込み中"
+        readonly property string status: queued ? "順番待ち" : activeText
         anchors.centerIn: parent
         spacing: 4
         BusyIndicator {

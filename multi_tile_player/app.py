@@ -59,6 +59,7 @@ class SettingsController(QObject):
         self._reopen_preview = False
         self.grid = TileGrid(self, player_factory=tile_factory)
         self.grid.dimensionsChanged.connect(self.changed.emit)
+        self._armed_move_generation = 0
 
     def _dimensions(self) -> tuple[int, int]:
         return self.grid.dimensions or (self._settings.cols, self._settings.rows)
@@ -157,7 +158,7 @@ class SettingsController(QObject):
 
     @Slot(str, result=bool)
     def request_reopen(self, expression: str) -> bool:
-        if self._opening or self.grid.busy or not self.grid.hasReadyTiles:
+        if self._opening or self.grid.busy or self.grid.moving or not self.grid.hasReadyTiles:
             return False
         self._opening = True
         self._open_cancelled = False
@@ -172,16 +173,41 @@ class SettingsController(QObject):
         if expression is not None and self._complete_open(expression, reopen=True):
             self.reopenSucceeded.emit()
 
-    def arm_reopen_preview(self, window: QQuickWindow) -> None:
-        if self._pending_reopen is None:
+    def arm_loading_previews(self, window: QQuickWindow) -> None:
+        if self._pending_reopen is None and not self.grid.movePreview:
             return
         # afterAnimating runs on the GUI thread before syncing this frame.
-        # Execute the open on the GUI thread only after that frame ends.
+        # Start media work on the GUI thread only after drawing this frame.
         delivery = Qt.ConnectionType(
             Qt.ConnectionType.QueuedConnection.value | Qt.ConnectionType.SingleShotConnection.value
             | Qt.ConnectionType.UniqueConnection.value,
         )
-        window.afterFrameEnd.connect(self.finish_reopen_preview, delivery)
+        if self._pending_reopen is not None:
+            window.afterFrameEnd.connect(self.finish_reopen_preview, delivery)
+        if self.grid.movePreview:
+            self._arm_move_frame(window)
+
+    def _arm_move_frame(self, window: QQuickWindow) -> None:
+        generation = self.grid.move_preview_generation
+        if generation == self._armed_move_generation:
+            return
+        self._armed_move_generation = generation
+        once = Qt.ConnectionType(Qt.ConnectionType.QueuedConnection.value | Qt.ConnectionType.SingleShotConnection.value)
+
+        def after_sync() -> None:
+            if generation != self.grid.move_preview_generation or not self.grid.movePreview:
+                return
+            # A previous frame cannot release the move. If the synchronized
+            # frame has already ended by now, ask Qt to draw another one.
+            window.afterFrameEnd.connect(lambda: self._finish_rendered_move(generation), once)
+            window.update()
+
+        window.afterSynchronizing.connect(after_sync, once)
+
+    @Slot(int)
+    def _finish_rendered_move(self, generation: int) -> None:
+        if generation == self.grid.move_preview_generation:
+            self.grid.finish_move_preview()
 
     @Slot(str, result=bool)
     def open_tiles(self, expression: str) -> bool:
@@ -192,7 +218,7 @@ class SettingsController(QObject):
         return self._open_tiles(expression, reopen=True)
 
     def _open_tiles(self, expression: str, *, reopen: bool) -> bool:
-        if self._opening:
+        if self._opening or self.grid.moving:
             return False
         cols, rows = self._dimensions()
         if reopen:
@@ -296,7 +322,7 @@ def create_engine(store: SettingsStore, *, taskbar: Taskbar | None = None) -> QQ
             TransportKeys(window, controller.grid)
             presentation.attach(window)
 
-            window.afterAnimating.connect(lambda window=window: controller.arm_reopen_preview(window))
+            window.afterAnimating.connect(lambda window=window: controller.arm_loading_previews(window))
     return engine
 
 

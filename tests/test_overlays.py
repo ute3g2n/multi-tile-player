@@ -26,6 +26,118 @@ def rect(node):
     return (node.x(), node.y(), node.width(), node.height())
 
 
+def test_move_loading_renders_before_seek_and_follows_each_tile(transport, monkeypatch):
+    window, grid, (first, second), (one, two), _ = transport
+    settings = window.property("settings")
+    assert settings.update("start_mode", "from_start")
+    assert settings.update("minutes", 1)
+    button = item(window, "moveToStartButton")
+    first_spinner = item(window, "tileMoveLoading_0")
+    second_spinner = item(window, "tileMoveLoading_1")
+    frames = QSignalSpy(window.afterFrameEnd)
+    accepting_frame = []
+    grid.changed.connect(lambda: accepting_frame.append(frames.count()) if grid.movePreview and not accepting_frame
+                         else None)
+    seek = one.setPosition
+    seen = []
+
+    def seek_after_preview(position):
+        seen.append(frames.count())
+        assert first_spinner.property("running") and second_spinner.property("running")
+        seek(position)
+
+    monkeypatch.setattr(one, "setPosition", seek_after_preview)
+    click(window, "moveToStartButton")
+    assert grid.movePreview and grid.moving
+    assert first.state == second.state == "playing" and not seen
+    assert not button.isEnabled() and button.property("text") == "移動中"
+    assert not item(window, "openButton").isEnabled()
+    assert not item(window, "allPlayPause").isEnabled()
+    assert first_spinner.property("running") and second_spinner.property("running")
+    assert item(window, "tileMoveLoading_0_status").property("text") == "移動中"
+    assert item(window, "tileMoveLoading_1_status").property("text") == "移動中"
+    assert not grid.request_move("from_start", "1")
+
+    until(lambda: not grid.movePreview and first.state == "seeking")
+    assert len(seen) == 1 and seen[0] > accepting_frame[0]
+    assert second.state == "paused" and two.at == 0
+    assert item(window, "tileMoveLoading_1_status").property("text") == "順番待ち"
+    one.frame(60_000, 60_033)
+    until(lambda: second.state == "seeking")
+    assert not first_spinner.property("running") and second_spinner.property("running")
+    assert item(window, "tileMoveLoading_1_status").property("text") == "移動中"
+    two.frame(60_000, 60_033)
+    until(lambda: not grid.moving)
+    assert not second_spinner.property("running")
+    assert first.state == second.state == "paused"
+    assert button.isEnabled() and button.property("text") == "移動"
+
+
+def test_end_all_cancels_move_before_its_first_frame(transport, monkeypatch):
+    window, grid, _, players, _ = transport
+    settings = window.property("settings")
+    assert settings.update("start_mode", "from_start")
+    assert settings.update("minutes", 1)
+    sought = []
+    for player in players:
+        monkeypatch.setattr(player, "setPosition", sought.append)
+
+    click(window, "moveToStartButton")
+    assert grid.movePreview and item(window, "tileMoveLoading_0").property("running")
+    assert item(window, "endAllButton").isEnabled()
+    click(window, "endAllButton")
+    until(lambda: not grid.moving and grid.occupied == 0)
+    QTest.qWait(40)
+    assert not sought
+    assert not grid.movePreview
+    assert item(window, "moveToStartButton").property("text") == "移動"
+
+
+def test_old_move_frame_callback_cannot_start_a_new_preview(transport):
+    window, grid, _, _, _ = transport
+    settings = window.property("settings")
+    assert grid.request_move("from_start", "1")
+    old_generation = grid.move_preview_generation
+    settings.close_all()
+
+    assert settings.open_tiles("")
+    first = grid.tile_at(0)
+    player = first.findChild(FakePlayer)
+    player.loaded()
+    player.frame(0, 33)
+    second = grid.tile_at(1).findChild(FakePlayer)
+    second.loaded()
+    second.frame(0, 33)
+    assert grid.request_move("from_start", "1")
+    assert grid.move_preview_generation != old_generation
+
+    settings._finish_rendered_move(old_generation)
+    assert grid.movePreview and first.state == "paused" and player.at == 0
+    until(lambda: first.state == "seeking")
+    assert player.at == 60_000
+
+
+def test_moving_tile_can_close_below_the_unpinned_toolbar(transport):
+    window, grid, (first, second), (_, two), _ = transport
+    settings = window.property("settings")
+    assert settings.update("start_mode", "from_start")
+    assert settings.update("minutes", 1)
+    assert not window.property("operationBarPinned")
+
+    click(window, "moveToStartButton")
+    until(lambda: first.state == "seeking")
+    QTest.mouseMove(window, point(item(window, "playbackTile_0")))
+    close_tile = item(window, "tileClose_0")
+    until(close_tile.isVisible)
+    assert point(close_tile).y() > item(window, "operationBar").height()
+    QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point(close_tile))
+    until(lambda: grid.tile_at(0) is None and second.state == "seeking")
+    assert grid.moving and item(window, "tileMoveLoading_1").property("running")
+    two.frame(60_000, 60_033)
+    until(lambda: not grid.moving)
+    assert second.state == "paused"
+
+
 def test_open_loading_waits_for_the_selected_frame_and_disables_open_actions(transport, monkeypatch):
     window, grid, _, _, _ = transport
     settings = window.property("settings")
@@ -96,6 +208,9 @@ def test_reopen_preview_renders_before_scan_and_close(transport, monkeypatch):
     stages = []
     frames = QSignalSpy(window.afterFrameEnd)
     frames_at_acceptance = []
+    settings.openingChanged.connect(
+        lambda: frames_at_acceptance.append(frames.count()) if settings.reopenPreview else None,
+    )
     scan = settings.open_candidates
     close_all = grid.close_all
 
@@ -121,7 +236,6 @@ def test_reopen_preview_renders_before_scan_and_close(transport, monkeypatch):
         click(window, "reopenAllMenuItem")
         assert not stages and settings.reopenPreview
         assert item(window, "reopenLoading_0").property("running")
-        frames_at_acceptance.append(frames.count())
         until(lambda: not settings.reopenPreview)
     assert stages == ["scan", "close"]
     assert item(window, "tileLoading_0").property("running")

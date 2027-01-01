@@ -437,6 +437,7 @@ def test_move_recovers_forward_preview_even_when_clock_stays_at_target(
     assert player.calls[-1] == ("pause",)
     assert controller.state == "seeking" and not controller.frameVisible
     assert player.rate == 2.0 and player.audioOutput().isMuted()
+    monkeypatch.setattr(player, "playbackState", lambda: player.PlaybackState.PausedState)
     player.playbackStateChanged.emit(QMediaPlayer.PlaybackState.PausedState)
     assert controller.state == "paused" and controller.frameVisible
     assert player.calls[-1] == ("rate", 1.25)
@@ -453,6 +454,50 @@ def test_move_does_not_lookup_a_keyframe_for_an_unrelated_preview(move_recovery)
     player.frame(60_000, 60_033)
     assert controller.state == "paused" and controller.frameVisible
     assert player.rate == 1.0
+
+
+@pytest.mark.parametrize("target_ms", [0, 60_000])
+def test_move_waits_until_backend_acknowledges_pause(move_recovery, monkeypatch, target_ms):
+    controller, player, requests = move_recovery
+    state = QMediaPlayer.PlaybackState.PlayingState
+    monkeypatch.setattr(player, "playbackState", lambda: state)
+    seeks = [call for call in player.calls if call[0] == "seek"]
+
+    assert controller.seek(target_ms, pause=True)
+    if target_ms:
+        player.frame(target_ms, target_ms + 33)
+    else:
+        # The already-correct frame needs no seek, but the native player
+        # can still be playing after the grid requested a pause.
+        assert [call for call in player.calls if call[0] == "seek"] == seeks
+    assert not requests
+    assert controller.state == "seeking"
+    assert controller._timeout.isActive()
+    assert player.calls[-1] == ("pause",)
+    player.ended()
+    assert controller.state == "seeking"
+    player.playbackStateChanged.emit(QMediaPlayer.PlaybackState.PausedState)
+    assert controller.state == "seeking"
+
+    state = QMediaPlayer.PlaybackState.PausedState
+    player.playbackStateChanged.emit(state)
+    assert controller.state == "paused" and controller.frameVisible
+    assert not controller._timeout.isActive()
+
+
+def test_move_pause_at_existing_frame_uses_bounded_rollback(move_recovery, monkeypatch):
+    controller, player, _ = move_recovery
+    state = QMediaPlayer.PlaybackState.PlayingState
+    monkeypatch.setattr(player, "playbackState", lambda: state)
+    assert controller.seek(0, pause=True)
+    controller._timeout.timeout.emit()
+    assert controller.state == "seeking"
+    assert "一時停止待ち" in controller.message
+
+    state = QMediaPlayer.PlaybackState.PausedState
+    player.playbackStateChanged.emit(state)
+    assert controller.state == "paused"
+    assert controller.positionMs == 0 and controller.frameVisible
 
 
 def test_move_ignores_frames_before_the_backend_receives_the_seek(move_recovery):
