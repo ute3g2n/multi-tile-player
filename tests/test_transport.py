@@ -156,7 +156,7 @@ def test_seek_overlay_covers_labels_and_bottom_padding_without_moving_rail(trans
     slider = item(window, "tileSeek_0")
     label = item(window, "tileTime_0")
     rail = slider.property("background")
-    assert rail.mapToItem(overlay, QPointF()).y() == pytest.approx(overlay.height() - 8.5)
+    assert rail.mapToItem(overlay, QPointF(0, rail.height() / 2)).y() == pytest.approx(overlay.height() - 7.5)
 
     # Click on the label and drag from the same row into the bottom padding.
     label_point = point(label)

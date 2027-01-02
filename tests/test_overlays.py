@@ -272,6 +272,8 @@ def test_reopen_preview_clears_after_scan_error_or_cancellation(transport, monke
 
 def test_toolbar_pin_is_saved_and_restored(transport):
     window, _, _, _, store = transport
+    videos = [item(window, f"tileVideoOutput_{index}") for index in (0, 1)]
+    initial = tuple(rect(video) for video in videos)
     QTest.mouseMove(window, QPoint(20, 2))
     until(lambda: window.property("operationBarOpen"))
     click(window, "showOperationBarCheck")
@@ -279,6 +281,7 @@ def test_toolbar_pin_is_saved_and_restored(transport):
     QTest.mouseMove(window, QPoint(window.width() - 3, window.height() - 3))
     QTest.qWait(220)
     assert window.property("operationBarOpen")
+    assert tuple(rect(video) for video in videos) == initial
 
     window.hide()
     engine, reopened = window_from(store.path)

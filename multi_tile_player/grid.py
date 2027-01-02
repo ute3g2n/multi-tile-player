@@ -121,6 +121,10 @@ class TileGrid(QAbstractListModel):
         return any(not slot.pending for slot in self._slots)
 
     @Property(bool, notify=changed)
+    def anyPlaying(self) -> bool:
+        return any(not slot.pending and slot.tile.wants_playback() for slot in self._slots)
+
+    @Property(bool, notify=changed)
     def movePreview(self) -> bool:
         return bool(self._move_preview)
 
@@ -167,7 +171,7 @@ class TileGrid(QAbstractListModel):
         if self.moving:
             return
         tiles = [slot.tile for slot in self._slots if not slot.pending]
-        playing = not any(tile.wants_playback() for tile in tiles)
+        playing = not self.anyPlaying
         for tile in tiles:
             tile.set_playing(playing)
 
@@ -427,8 +431,8 @@ class TileGrid(QAbstractListModel):
             slot.pending = False
             index = self.index(self._slots.index(slot), 0)
             self.dataChanged.emit(index, index, [OPENING_PENDING_ROLE])
-            self.changed.emit()
             self._schedule_open()
+        self.changed.emit()
 
     def _remove(self, slot: Reservation, message: str = "") -> None:
         if slot not in self._slots:

@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtMultimedia
+import QtQuick.Shapes
 
 ApplicationWindow {
     id: root
@@ -14,7 +15,7 @@ ApplicationWindow {
     minimumWidth: 360
     minimumHeight: 300
     title: "Multi-Tile Player"
-    color: "#10151a"
+    color: "#0a0c0f"
     required property var settings
     required property var grid
     required property var presentation
@@ -34,9 +35,9 @@ ApplicationWindow {
     readonly property bool transportPickerOpen: filterHistory.popup.visible
                                                 || startMode.popup.visible || toolbarMode.popup.visible
                                                 || videoFolderDialog.visible
-    readonly property color controlSurface: "#b5192028"
-    readonly property color controlHover: "#e32d3a46"
-    readonly property color controlLine: "#3d9cabc0"
+    readonly property color controlSurface: "#4d090e15"
+    readonly property color controlHover: "#a6111820"
+    readonly property color controlLine: "#30ffffff"
     readonly property color overlayText: "#f1f4f8"
     onKeepBarOpenChanged: {
         if (keepBarOpen) {
@@ -46,16 +47,16 @@ ApplicationWindow {
             hideBar.restart()
         }
     }
-    palette.window: "#10141e"
-    palette.base: "#101624"
-    palette.text: "#e5eaf6"
-    palette.windowText: "#e5eaf6"
-    palette.button: "#272d3c"
-    palette.buttonText: "#e5eaf6"
-    palette.midlight: "#acb8cf"
-    palette.mid: "#455270"
-    palette.highlight: "#c7ef92"
-    palette.highlightedText: "#172310"
+    palette.window: "#0a0c0f"
+    palette.base: "#101315"
+    palette.text: "#f4f6f7"
+    palette.windowText: "#f4f6f7"
+    palette.button: "#24292e"
+    palette.buttonText: "#f4f6f7"
+    palette.midlight: "#abb2b8"
+    palette.mid: "#35ffffff"
+    palette.highlight: "#83efce"
+    palette.highlightedText: "#0e211e"
     onClosing: settings.close_all()
     onActiveChanged: {
         if (!active)
@@ -142,12 +143,13 @@ ApplicationWindow {
             id: operationBar
             objectName: "operationBar"
             width: parent.width
-            height: barFlow.implicitHeight + 12
+            height: barFlow.implicitHeight + 16
             background: Rectangle {
-                color: "#44090e15"
+                color: "#70060a10"
                 gradient: Gradient {
-                    GradientStop { position: 0; color: "#55090e15" }
-                    GradientStop { position: 1; color: "#00090e15" }
+                    GradientStop { position: 0; color: "#70060a10" }
+                    GradientStop { position: 0.55; color: "#48060a10" }
+                    GradientStop { position: 1; color: "#00060a10" }
                 }
             }
             HoverHandler {
@@ -157,12 +159,39 @@ ApplicationWindow {
 
             Flow {
                 id: barFlow
-                x: 8
-                y: 6
-                width: Math.max(0, parent.width - 16)
+                x: 12
+                y: 8
+                width: Math.max(0, parent.width - 24)
                 spacing: 6
-                readonly property real spareWidth: width - startControls.width - transportControls.width
-                                                   - timingControls.width - viewControls.width - 4 * spacing
+
+                Row {
+                    id: brand
+                    visible: barFlow.width >= 1300
+                    height: 44
+                    spacing: 8
+                    Grid {
+                        anchors.verticalCenter: parent.verticalCenter
+                        columns: 2
+                        spacing: 2
+                        rotation: -8
+                        Repeater {
+                            model: 4
+                            Rectangle {
+                                required property int index
+                                width: 10
+                                height: 10
+                                radius: 3
+                                color: index === 0 || index === 3 ? root.palette.highlight : "#46bba5"
+                            }
+                        }
+                    }
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Multi-Tile Player"
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
+                    }
+                }
 
                 ControlGroup {
                     id: startControls
@@ -177,11 +206,12 @@ ApplicationWindow {
                         captionAfter: true
                         compact: true
                         inputWidth: 32
+                        opacity: enabled ? 1 : 0
                         enabled: root.settings.values.start_mode !== "random"
                     }
                 }
                 ControlGroup {
-                    id: transportControls
+                    id: launchControls
                     KeyboardButton {
                         id: moveButton
                         objectName: "moveToStartButton"
@@ -211,7 +241,7 @@ ApplicationWindow {
                         text: root.openingVideos ? loadingText.text : "開く"
                         accessibleLabel: root.openingVideos ? "読み込み中" : "開く"
                         implicitWidth: Math.max(implicitContentWidth, loadingText.width) + leftPadding + rightPadding
-                        primary: canFillVacancies
+                        primary: canFillVacancies || hasOpenChoices
                         compact: true
                         grouped: true
                         hoverEnabled: true
@@ -272,7 +302,7 @@ ApplicationWindow {
                             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
                             background: Rectangle {
                                 radius: 8
-                                color: "#f0161f2a"
+                                color: "#fa191d20"
                                 border.color: root.controlLine
                             }
                             contentItem: Item {
@@ -326,6 +356,26 @@ ApplicationWindow {
                         }
                     }
                     KeyboardButton {
+                        objectName: "endAllButton"
+                        text: "全て終了"
+                        compact: true
+                        grouped: true
+                        onClicked: root.presentation.end_all()
+                    }
+                }
+                Item {
+                    readonly property real leftWidth: brand.width + startControls.width + launchControls.width
+                    readonly property real rightWidth: timingControls.width + viewControls.width
+                    readonly property real available: barFlow.width - leftWidth - rightWidth
+                                                      - transportControls.width - 7 * barFlow.spacing
+                    width: Math.min(available, (barFlow.width - transportControls.width) / 2
+                                    - leftWidth - 4 * barFlow.spacing)
+                    height: 1
+                    visible: brand.visible && width >= 8
+                }
+                ControlGroup {
+                    id: transportControls
+                    KeyboardButton {
                         objectName: "allSeekBack"
                         text: "◀◀"
                         compact: true
@@ -338,7 +388,8 @@ ApplicationWindow {
                     }
                     KeyboardButton {
                         objectName: "allPlayPause"
-                        text: "▶Ⅱ"
+                        text: root.grid.anyPlaying ? "Ⅱ" : "▶"
+                        roundAccent: true
                         compact: true
                         grouped: true
                         accessibleLabel: "全て再生／一時停止"
@@ -357,13 +408,14 @@ ApplicationWindow {
                                  && root.settings.seconds_valid(seekSeconds.draftText)
                         onClicked: root.grid.seek_all(seekSeconds.draftText, 1)
                     }
-                    KeyboardButton {
-                        objectName: "endAllButton"
-                        text: "全て終了"
-                        compact: true
-                        grouped: true
-                        onClicked: root.presentation.end_all()
-                    }
+                }
+                Item {
+                    width: barFlow.width - (brand.width + startControls.width + launchControls.width
+                           + transportControls.width + timingControls.width + viewControls.width
+                           + 7 * barFlow.spacing) - (transportControls.x - launchControls.x
+                           - launchControls.width - 2 * barFlow.spacing)
+                    height: 1
+                    visible: brand.visible && width >= 8
                 }
                 ControlGroup {
                     id: timingControls
@@ -371,7 +423,6 @@ ApplicationWindow {
                         id: seekSeconds
                         key: "seek_seconds"
                         caption: "移動秒数"
-                        shortCaption: "移動"
                         fieldName: "seekSecondsField"
                         stepPrefix: "seekSeconds"
                         inlineCaption: true
@@ -382,7 +433,6 @@ ApplicationWindow {
                         id: wheelSeconds
                         key: "wheel_seconds"
                         caption: "ホイール秒数"
-                        shortCaption: "ホイール"
                         fieldName: "wheelSecondsField"
                         stepPrefix: "wheelSeconds"
                         inlineCaption: true
@@ -391,9 +441,10 @@ ApplicationWindow {
                     }
                 }
                 Item {
-                    width: Math.floor(barFlow.spareWidth)
+                    width: barFlow.width - startControls.width - launchControls.width - transportControls.width
+                           - timingControls.width - viewControls.width - 5 * barFlow.spacing
                     height: 1
-                    visible: barFlow.spareWidth > 12
+                    visible: barFlow.width < 1276 && width >= 8
                 }
                 ControlGroup {
                     id: viewControls
@@ -428,7 +479,10 @@ ApplicationWindow {
                     }
                     KeyboardButton {
                         objectName: "fullscreenButton"
-                        text: root.presentation.fullScreen ? "全画面を終了" : "全画面"
+                        text: "⛶"
+                        accessibleLabel: root.presentation.fullScreen ? "全画面を終了" : "全画面"
+                        hint: accessibleLabel
+                        labelSize: 18
                         compact: true
                         grouped: true
                         enabled: !root.presentation.taskbarPending
@@ -445,7 +499,8 @@ ApplicationWindow {
         anchors.fill: parent
         readonly property real gridColumns: Number(root.settings.values.cols)
         readonly property real gridRows: Number(root.settings.values.rows)
-        readonly property real gap: 2
+        readonly property real gap: width < 630 ? 4 : 8
+        readonly property real cornerRadius: Math.min(12, tileWidth / 2, tileHeight / 2)
         readonly property real tileWidth: (width - (gridColumns - 1) * gap) / gridColumns
         readonly property real tileHeight: (height - (gridRows - 1) * gap) / gridRows
 
@@ -461,8 +516,9 @@ ApplicationWindow {
                 y: Math.floor(index / tileGrid.gridColumns) * (tileGrid.tileHeight + tileGrid.gap)
                 width: tileGrid.tileWidth
                 height: tileGrid.tileHeight
-                color: "#151c23"
-                border.color: "#303a45"
+                color: "#131619"
+                radius: tileGrid.cornerRadius
+                border.color: "#13ffffff"
             }
         }
         Repeater {
@@ -581,11 +637,11 @@ ApplicationWindow {
                     anchors.bottom: parent.bottom
                     readonly property int seekRailHeight: 15
                     height: timeRow.height + seekRailHeight + 3
-                    color: "#74090e15"
+                    color: "#b8020609"
                     clip: true
                     gradient: Gradient {
-                        GradientStop { position: 0; color: "#00090e15" }
-                        GradientStop { position: 0.35; color: "#8c090e15" }
+                        GradientStop { position: 0; color: "#00060a10" }
+                        GradientStop { position: 0.35; color: "#79020609" }
                         GradientStop { position: 1; color: tileInfo.color }
                     }
                     visible: root.settings.values.show_seek_bars || assignedTile.localControls
@@ -602,7 +658,8 @@ ApplicationWindow {
                         Label {
                             objectName: "tileFileName_" + assignedTile.slotNumber
                             text: assignedTile.tileController.name
-                            font.pixelSize: 11
+                            font.pixelSize: assignedTile.width >= 300 ? 14 : 11
+                            font.weight: Font.DemiBold
                             elide: Text.ElideRight
                             visible: timeRow.showTitle
                             Layout.fillWidth: true
@@ -620,7 +677,8 @@ ApplicationWindow {
                             Layout.minimumWidth: 0
                             Layout.maximumWidth: Math.max(0, timeRow.width)
                             horizontalAlignment: Text.AlignRight
-                            font.pixelSize: 11
+                            font.family: "Consolas"
+                            font.pixelSize: 12
                             color: root.overlayText
                         }
                     }
@@ -641,14 +699,14 @@ ApplicationWindow {
                         x: positionSlider.leftPadding
                         y: positionSlider.topPadding + (positionSlider.availableHeight - height) / 2
                         width: positionSlider.availableWidth
-                        height: 2
-                        radius: 1
-                        color: positionSlider.hovered || positionSlider.visualFocus ? "#a9c1ccda" : "#60c1ccda"
+                        height: assignedTile.width >= 300 ? 3 : 2
+                        radius: height / 2
+                        color: positionSlider.hovered || positionSlider.visualFocus ? "#a9ffffff" : "#45ffffff"
                         Rectangle {
                             width: positionSlider.visualPosition * parent.width
                             height: parent.height
                             radius: 1
-                            color: positionSlider.hovered || positionSlider.visualFocus ? root.palette.highlight : "#bac7ef92"
+                            color: positionSlider.hovered || positionSlider.visualFocus ? root.palette.highlight : "#db83efce"
                         }
                     }
                     handle: Rectangle {
@@ -687,6 +745,25 @@ ApplicationWindow {
                     }
                 }
                 }
+                Shape {
+                    anchors.fill: parent
+                    ShapePath {
+                        fillRule: ShapePath.OddEvenFill
+                        fillColor: root.color
+                        strokeWidth: -1
+                        PathSvg {
+                            path: {
+                                const w = assignedTile.width
+                                const h = assignedTile.height
+                                const r = tileGrid.cornerRadius
+                                return `M 0 0 H ${w} V ${h} H 0 Z
+                                        M ${r} 0 H ${w-r} Q ${w} 0 ${w} ${r}
+                                        V ${h-r} Q ${w} ${h} ${w-r} ${h}
+                                        H ${r} Q 0 ${h} 0 ${h-r} V ${r} Q 0 0 ${r} 0 Z`
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -705,7 +782,8 @@ ApplicationWindow {
                 y: Math.floor(index / tileGrid.gridColumns) * (tileGrid.tileHeight + tileGrid.gap)
                 width: tileGrid.tileWidth
                 height: tileGrid.tileHeight
-                color: "#99151c23"
+                color: "#99131619"
+                radius: tileGrid.cornerRadius
 
                 MouseArea { anchors.fill: parent }
 
@@ -775,13 +853,13 @@ ApplicationWindow {
         anchors.top: toolbarFocus.bottom
         anchors.rightMargin: 8
         anchors.topMargin: 6
-        width: Math.min(parent.width - 16, 330)
+        width: Math.min(parent.width - 24, 330)
         height: Math.min(panelContents.implicitHeight + panelHeader.implicitHeight + 2 * padding + 6,
                          620, Math.max(0, parent.height - toolbarFocus.height - 14))
         padding: 10
         background: Rectangle {
             radius: 9
-            color: "#ee151b28"
+            color: "#f7171a1e"
             border.color: root.palette.mid
         }
 
@@ -790,7 +868,7 @@ ApplicationWindow {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            Label { text: "設定"; font.bold: true; Layout.fillWidth: true }
+            Label { text: "設定"; font.pixelSize: 16; font.bold: true; Layout.fillWidth: true }
             KeyboardButton {
                 objectName: "closeSettings"
                 text: "×"
@@ -941,18 +1019,18 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 8
-        width: Math.min(parent.width - 16, errorText.implicitWidth + 16)
+        width: Math.min(parent.width - 24, errorText.implicitWidth + 16)
         height: errorText.height + 10
         visible: errorText.text.length > 0
         radius: 6
         border.color: root.palette.mid
-        color: "#f2161b28"
+        color: "#f2171a1e"
         Label {
             id: errorText
             objectName: "applicationMessage"
             x: 8
             y: 5
-            width: parent.width - 16
+            width: parent.width - 24
             text: root.presentation.taskbarError || root.settings.error
                   || root.grid.transportMessage || root.grid.message
             wrapMode: Text.Wrap
@@ -973,12 +1051,8 @@ ApplicationWindow {
         leftPadding: 3
         rightPadding: 3
         implicitWidth: controlRow.implicitWidth + leftPadding + rightPadding
-        implicitHeight: controlRow.implicitHeight
-        background: Rectangle {
-            radius: 8
-            color: "#9c0f1720"
-        }
-        contentItem: Row { id: controlRow; spacing: 3 }
+        implicitHeight: 44
+        contentItem: RowLayout { id: controlRow; spacing: 5 }
     }
 
     component StartModePicker: ComboBox {
@@ -996,7 +1070,7 @@ ApplicationWindow {
         popup.padding: 4
         popup.background: Rectangle {
             radius: 8
-            color: "#f0161f2a"
+            color: "#fa191d20"
             border.color: root.controlLine
         }
         delegate: ItemDelegate {
@@ -1028,10 +1102,10 @@ ApplicationWindow {
         }
         background: Rectangle {
             implicitWidth: modePicker.compact ? 80 : 140
-            radius: 6
-            color: modePicker.hovered ? root.controlHover : modePicker.compact ? "transparent" : root.controlSurface
+            radius: 9
+            color: modePicker.hovered ? root.controlHover : root.controlSurface
             border.color: modePicker.visualFocus ? root.palette.highlight
-                        : modePicker.compact ? "transparent" : root.controlLine
+                        : root.controlLine
         }
         onActivated: function(index) {
             root.settings.update("start_mode", modes[index])
@@ -1052,18 +1126,19 @@ ApplicationWindow {
         indicator: Rectangle {
             x: toolbarCheck.leftPadding
             y: (toolbarCheck.height - height) / 2
-            implicitWidth: 14
-            implicitHeight: 14
-            radius: 4
-            color: toolbarCheck.checked ? root.palette.highlight : root.controlSurface
-            border.color: toolbarCheck.visualFocus ? root.palette.highlight : "#90a2b4"
-            Text {
-                anchors.centerIn: parent
-                text: "✓"
-                color: root.palette.highlightedText
-                font.pixelSize: 11
-                font.bold: true
-                visible: toolbarCheck.checked
+            implicitWidth: 26
+            implicitHeight: 15
+            radius: height / 2
+            color: toolbarCheck.checked ? root.palette.highlight : "#42494f"
+            border.color: toolbarCheck.visualFocus ? "white" : "transparent"
+            Rectangle {
+                x: toolbarCheck.checked ? parent.width - width - 3 : 3
+                anchors.verticalCenter: parent.verticalCenter
+                width: 9
+                height: width
+                radius: width / 2
+                color: toolbarCheck.checked ? root.palette.highlightedText : "white"
+                Behavior on x { NumberAnimation { duration: 120 } }
             }
         }
         contentItem: Text {
@@ -1080,19 +1155,20 @@ ApplicationWindow {
         property string accessibleLabel: text
         property string hint: ""
         property bool primary: false
+        property bool roundAccent: false
         property bool compact: false
         property bool grouped: false
-        property int labelSize: compact ? 12 : 14
-        implicitHeight: 30
+        property int labelSize: roundAccent ? 18 : compact ? 12 : 14
+        implicitHeight: roundAccent ? 44 : 36
+        implicitWidth: roundAccent ? 44 : implicitContentWidth + leftPadding + rightPadding
         padding: 6
         Accessible.name: accessibleLabel
         background: Rectangle {
             implicitWidth: 28
-            radius: 6
-            color: keyButton.primary ? (keyButton.enabled ? root.palette.highlight : "#333d47")
-                   : (keyButton.hovered || keyButton.checked ? root.controlHover
-                      : keyButton.grouped ? "transparent"
-                      : keyButton.compact ? root.controlSurface : root.palette.button)
+            radius: keyButton.roundAccent ? width / 2 : 9
+            color: keyButton.roundAccent ? (keyButton.enabled ? root.palette.highlight : "#4583efce")
+                   : keyButton.primary && keyButton.enabled ? "#d9edf5f4"
+                   : keyButton.hovered || keyButton.checked ? root.controlHover : root.controlSurface
             border.color: keyButton.visualFocus ? root.palette.highlight
                         : keyButton.grouped ? "transparent" : keyButton.compact ? root.controlLine : root.palette.mid
         }
@@ -1100,7 +1176,8 @@ ApplicationWindow {
             text: keyButton.text
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            color: keyButton.primary && keyButton.enabled ? root.palette.highlightedText : root.palette.buttonText
+            color: (keyButton.primary || keyButton.roundAccent) && keyButton.enabled
+                   ? root.palette.highlightedText : root.palette.buttonText
             opacity: keyButton.enabled ? 1 : 0.55
             font.pixelSize: keyButton.labelSize
             font.weight: Font.DemiBold
