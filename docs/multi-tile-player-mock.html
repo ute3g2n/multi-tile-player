@@ -34,7 +34,6 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   gap: 8px;
   padding: 8px;
 }
-.tiles.reserved { top: var(--toolbar-height, 68px); padding-top: 0; }
 .tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #000; container-type: size; border-radius: 12px; }
 .visual {
   position: absolute;
@@ -151,8 +150,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   align-items: center;
   gap: 16px;
   padding: 14px 20px;
-  background: #0a0c0ff5;
-  backdrop-filter: blur(16px);
+  background: linear-gradient(#060a1070, #060a1048 55%, transparent);
+  --glass: #090e154d;
   transform: translateY(-110%);
   transition: transform 160ms ease;
   pointer-events: none;
@@ -163,7 +162,13 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 }
 .brand, .start-options, .transport, .timing, .tools { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .brand { grid-area: 1 / 1; font-size: 17px; letter-spacing: -.5px; font-weight: 650; gap: 4px; }
-.brand span:last-child { color: #a7adb2; font-weight: 400; }
+.brand span:last-child { color: #e1e6eb; font-weight: 400; }
+.brand, .start-options, .transport, .utilities {
+  text-shadow: 0 1px 3px #000c, 0 0 7px #0008;
+}
+.topbar :is(.start-options, .utilities) :is(button, input, select) { text-shadow: inherit; }
+.transport svg { filter: drop-shadow(0 1px 3px #000b); }
+.transport #toggle svg { filter: none; }
 .mark {
   display: grid;
   grid-template-columns: repeat(2, 11px);
@@ -183,15 +188,16 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .transport { grid-area: 1 / 2; gap: 10px; }
 .utilities { grid-area: 1 / 3; justify-self: end; display: flex; align-items: center; gap: 18px; }
 .tools { border-left: 1px solid var(--edge); padding-left: 12px; }
-.start-options label, .skip-field label { color: var(--quiet); font-size: 12px; }
-.start-options :is(select,input) { height: 36px; padding: 0 7px; color: var(--ink); background: #171a1e; border: 1px solid var(--edge); border-radius: 9px; }
+.start-options label, .skip-field label { color: #eef2f5; font-size: 12px; }
+.start-options :is(select,input) { height: 36px; padding: 0 7px; color: var(--ink); background: var(--glass); border: 1px solid var(--edge); border-radius: 9px; }
+.start-options option { background: #171a1e; }
 .start-options select { width: 103px; }
 .start-options input { width: 42px; appearance: textfield; text-align: center; }
 .start-options input::-webkit-inner-spin-button { appearance: none; }
 .start-options :disabled { opacity: .5; }
 .start-options:has(input:disabled) :is(input,label) { display: none; }
 .metadata, .count { color: var(--quiet); font-size: 13px; }
-.seekbar-option { display: inline-flex; align-items: center; gap: 7px; padding: 8px; font-size: 12px; color: #c0c7cc; cursor: pointer; }
+.seekbar-option { display: inline-flex; align-items: center; gap: 7px; padding: 8px; font-size: 12px; color: #eef2f5; cursor: pointer; }
 .seekbar-option input { appearance: none; width: 26px; height: 15px; margin: 0; border-radius: 20px; background: #42494f; cursor: pointer; }
 .seekbar-option input::after { content: ""; display: block; margin: 3px; width: 9px; height: 9px; border-radius: 50%; background: white; transition: transform .16s; }
 .seekbar-option input:checked { background: var(--accent); }
@@ -214,9 +220,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .topbar :is(.primary, .secondary) { min-height: 36px; padding: 0 13px; border-radius: 9px; font-weight: 500; }
 .topbar .secondary { background: var(--surface); }
 .topbar .secondary:hover:enabled, .topbar .secondary[aria-expanded="true"] { background: var(--hover); }
-.topbar #launch { background: #e6eceb; color: #13181b; font-weight: 600; }
+.topbar :is(#move, #settings-toggle, #fullscreen) { background: var(--glass); }
+.topbar :is(#move, #settings-toggle, #fullscreen):hover:enabled { background: #111820a6; }
+.topbar #launch { background: #edf5f4d9; color: #13181b; font-weight: 600; text-shadow: none; }
 .topbar #launch:hover { background: white; }
-.topbar #clean { border-color: transparent; background: transparent; color: #bbc2c8; margin-right: 6px; }
+.topbar #clean { border-color: transparent; background: transparent; color: #eef2f5; margin-right: 6px; }
 .topbar #clean:hover:enabled { color: #ffada9; background: #ff686816; }
 .topbar .transport button { border: 0; background: transparent; border-radius: 50%; }
 .topbar #toggle { width: 44px; height: 44px; background: var(--accent); color: #0e211e; }
@@ -257,10 +265,10 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   padding-left: 11px;
   border-radius: 9px;
   border: 1px solid var(--edge);
-  background: #171a1e;
+  background: var(--glass);
   transition: border-color .15s, background .15s;
 }
-.skip-field:hover { background: #1c2024; border-color: #ffffff38; }
+.skip-field:hover { background: #111820a6; border-color: #ffffff38; }
 .skip-field:focus-within { border-color: var(--accent); }
 .skip-field label { cursor: text; }
 .skip-field input {
@@ -333,7 +341,9 @@ dialog::backdrop { background: #0006; }
   .tile:is(:hover, :focus-within) :is(.tile-info, .dismiss) { opacity: 1; pointer-events: auto; }
   .tiles.show-seekbars .tile-info { opacity: 1; pointer-events: auto; }
 }
-body:has(.controls.is-busy) .tiles:not(.reserved) .tile.top-row .dismiss { top: calc(var(--toolbar-height) + 6px); }
+.controls:is(.is-pinned, .is-busy, :has(.settings:not([hidden]))) ~ .tiles .top-row .dismiss {
+  top: clamp(6px, var(--toolbar-height, 68px), calc(100cqh - 80px));
+}
 @container (max-width: 420px) {
   .tile-info { height: 41px; padding: 3px 10px 0; }
   .filename { font-size: 12px; }
@@ -764,7 +774,6 @@ function renderControls() {
   for (const button of [ui.back,ui.forward]) button.disabled = Boolean(operation) || count === 0 || !numberValid(ui.seconds);
   ui.toggle.disabled = Boolean(operation) || count === 0;
   ui.clean.disabled = !operation && count === 0;
-  ui.tiles.classList.toggle('reserved',barSetting.checked);
 }
 function refreshTimes() {
   const playing = occupied().some(player => player.playing);
