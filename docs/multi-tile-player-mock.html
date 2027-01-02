@@ -181,7 +181,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .mark::after { background: #46bba5; box-shadow: 0 14px var(--accent); }
 .start-options { grid-area: 1 / 1; margin-left: 190px; padding-left: 18px; border-left: 1px solid var(--edge); }
 .transport { grid-area: 1 / 2; gap: 10px; }
-.tools { grid-area: 1 / 3; justify-self: end; }
+.utilities { grid-area: 1 / 3; justify-self: end; display: flex; align-items: center; gap: 18px; }
+.tools { border-left: 1px solid var(--edge); padding-left: 12px; }
 .start-options label, .skip-field label { color: var(--quiet); font-size: 12px; }
 .start-options :is(select,input) { height: 36px; padding: 0 7px; color: var(--ink); background: #171a1e; border: 1px solid var(--edge); border-radius: 9px; }
 .start-options select { width: 103px; }
@@ -248,15 +249,57 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .field :is(input, select), select.field { min-width: 0; width: 100%; min-height: 30px; border: 1px solid #9cabc03d; border-radius: 6px; color: var(--ink); background: #101315; padding: 4px 6px; }
 .field input { font-size: 14px; }
 .field input:disabled { opacity: .55; }
-.timing .skip-field { display: flex; align-items: center; gap: 3px; margin: 0; }
-.stepper { display: flex; align-items: stretch; height: 30px; border: 1px solid #9cabc03d; border-radius: 6px; background: #00060e6a; }
-.skip-field input { width: 32px; min-height: 0; padding: 3px 4px; border: 0; background: transparent; appearance: textfield; text-align: center; font-size: 12px; }
-.skip-field input::-webkit-inner-spin-button, .skip-field input::-webkit-outer-spin-button { appearance: none; margin: 0; }
-.stepper-buttons { display: grid; grid-template-rows: 1fr 1fr; border-left: 1px solid var(--edge); }
-.stepper-buttons button { min-width: 22px; padding: 0; border: 0; background: #24292e; color: var(--ink); font-size: 8px; line-height: 1; }
-.stepper-buttons button:first-child { border-bottom: 1px solid var(--edge); border-radius: 0 5px 0 0; }
-.stepper-buttons button:last-child { border-radius: 0 0 5px 0; }
-.stepper-buttons button:hover:enabled { background: #44506b; }
+.timing { gap: 8px; }
+.skip-field {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding-left: 11px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: #171a1e;
+  transition: border-color .15s, background .15s;
+}
+.skip-field:hover { background: #1c2024; border-color: #ffffff38; }
+.skip-field:focus-within { border-color: var(--accent); }
+.skip-field label { cursor: text; }
+.skip-field input {
+  width: 40px;
+  height: 100%;
+  appearance: textfield;
+  background: transparent;
+  color: var(--ink);
+  font: 600 14px "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  border: 0;
+  outline: none;
+  padding: 0;
+}
+.skip-field input::-webkit-inner-spin-button { appearance: none; }
+.stepper-buttons { display: grid; height: 100%; border-left: 1px solid var(--edge); }
+.stepper-buttons button {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  padding: 0;
+  background: transparent;
+  color: #c4cbd1;
+  border: none;
+  border-radius: 0 8px 0 0;
+}
+.stepper-buttons button::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: translateY(2px) rotate(-45deg);
+}
+.stepper-buttons button:last-child { border-radius: 0 0 8px 0; }
+.stepper-buttons button:last-child::before { transform: translateY(-2px) rotate(135deg); }
+.stepper-buttons button:hover:enabled { color: var(--accent); background: #83efce14; }
+.stepper-buttons button:active:enabled { background: #83efce2b; }
 .settings {
   position: absolute;
   top: calc(100% + 6px);
@@ -269,13 +312,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   background: var(--panel);
   box-shadow: 0 10px 30px #0009;
 }
-.timing { justify-content: space-between; margin: 16px 0; padding-block: 12px; border-block: 1px solid var(--edge); }
 .settings-head { display: flex; justify-content: space-between; align-items: center; }
 .settings-head h2 { font-size: 16px; }
 .settings-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .settings-pair:last-child { grid-template-columns: 2fr 1fr; }
 .settings .field { gap: 5px; }
-.settings .timing .field { gap: 8px; }
 .settings-head, .settings section { padding: 12px 18px; }
 .settings-head { border-bottom: 1px solid var(--edge); }
 .settings { border-radius: 16px; backdrop-filter: blur(24px); }
@@ -309,27 +350,57 @@ body:has(.controls.is-busy) .tiles:not(.reserved) .tile.top-row .dismiss { top: 
   .reveal { opacity: 1; pointer-events: auto; }
   .controls.is-pinned .reveal { top: auto; bottom: 8px; }
 }
-@media (max-width: 1230px) {
-  .brand { display: none; }
-  .start-options { margin: 0; padding: 0; border: 0; }
+@media (max-width: 1470px) {
+  .topbar { padding: 12px 14px; gap: 10px; }
+  .utilities { gap: 12px; }
+  .tools { padding-left: 8px; gap: 4px; }
+  .seekbar-option { padding-inline: 4px; gap: 5px; }
+}
+@media (max-width: 1350px) {
+  .tools { display: grid; grid-template-columns: auto auto auto; row-gap: 3px; }
+  .seekbar-option { grid-column: 1; padding: 0 6px; }
+  #settings-toggle, #fullscreen { grid-row: 1 / 3; }
+  #settings-toggle { grid-column: 2; }
+  #fullscreen { grid-column: 3; }
+  .start-options { margin-left: 170px; padding-left: 12px; }
+}
+@media (max-width: 1240px) {
+  .brand { font-size: 0; gap: 0; }
+  .start-options { margin: 0 0 0 44px; padding: 0; border: 0; }
   .topbar { padding: 10px 12px; gap: 8px; }
-  .tools, .seekbar-option { gap: 4px; }
-  .seekbar-option { padding-inline: 4px; }
+  .topbar #clean { margin: 0; padding-inline: 6px; }
+  .transport { gap: 4px; }
+  .skip-field { padding-left: 8px; }
+  .skip-field input { width: 34px; }
 }
-@media (max-width: 995px) {
-  .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; }
-  .tools { margin-left: auto; }
+@media (max-width: 1100px) {
+  .brand { display: none; }
+  .start-options { margin: 0; }
 }
-@media (max-width: 530px) {
-  .topbar { padding: 8px; gap: 5px; }
+@media (max-width: 990px) {
+  .topbar { grid-template-columns: 1fr auto; }
+  .utilities { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; justify-content: space-between; }
+  .tools { display: flex; padding: 0; border: 0; }
+  .seekbar-option { padding: 5px; }
+}
+@media (max-width: 630px) {
+  .topbar { padding: 8px; gap: 6px; }
   .topbar :is(.primary,.secondary) { padding-inline: 7px; }
-  .transport { gap: 1px; margin-inline: auto; }
+  .transport { gap: 1px; }
   .start-options { flex-wrap: wrap; }
-  .tools { width: 100%; justify-content: space-between; flex-wrap: wrap; }
-  .topbar #clean { margin: 0; }
+  .utilities { display: grid; grid-template-columns: 1fr; gap: 6px; }
+  .timing { display: grid; grid-template-columns: 1fr 1fr; }
+  .skip-field label { margin-right: auto; }
+  .tools { justify-content: space-between; flex-wrap: wrap; }
   .seekbar-option { font-size: 11px; padding: 2px; }
   .open-menu { left: auto; right: 0; }
   .tiles { gap: 4px; padding: 4px; }
+}
+@media (max-width: 470px) {
+  .topbar { grid-template-columns: 1fr; }
+  .transport { grid-area: 2 / 1; justify-self: center; gap: 16px; }
+  .utilities { grid-area: 3 / 1; }
+  .start-options { justify-content: space-between; }
 }
 @media (max-height: 500px) { .settings { position: fixed; top: 8px; max-height: calc(100dvh - 16px); } }
 @media (prefers-reduced-motion: reduce) { .topbar { transition: none; } .spinner { animation: none; } }
@@ -340,7 +411,7 @@ body:has(.controls.is-busy) .tiles:not(.reserved) .tile.top-row .dismiss { top: 
 <button class="reveal secondary" id="reveal" type="button" aria-pressed="false" aria-controls="toolbar">操作バー</button>
 <header class="topbar" id="toolbar" aria-label="一括操作">
   <div class="brand"><span class="mark" aria-hidden="true"></span>Multi-Tile <span>Player</span></div>
-  <div class="start-options" role="group" aria-label="開始位置">
+  <div class="start-options" role="group" aria-label="動画操作">
     <select id="toolbar-mode" aria-label="開始モード"></select>
     <input id="toolbar-minutes" type="number" min="0" step="1" disabled><label for="toolbar-minutes">分</label>
     <button type="button" class="secondary" id="move" title="指定の開始位置へ移動して一時停止">移動</button>
@@ -351,6 +422,7 @@ body:has(.controls.is-busy) .tiles:not(.reserved) .tile.top-row .dismiss { top: 
         <button class="secondary" type="button" id="reopen">全て開き直す</button>
       </div>
     </div>
+    <button type="button" class="secondary" id="clean">全て終了</button>
   </div>
   <div class="transport">
     <button type="button" class="secondary media-button" id="back" aria-label="秒戻し" aria-keyshortcuts="ArrowLeft" title="秒戻し（←）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5 2 12l10 7V5Zm10 0-10 7 10 7V5Z"/></svg></button>
@@ -358,16 +430,37 @@ body:has(.controls.is-busy) .tiles:not(.reserved) .tile.top-row .dismiss { top: 
     <button type="button" class="secondary media-button" id="forward" aria-label="秒送り" aria-keyshortcuts="ArrowRight" title="秒送り（→）"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m2 5 10 7-10 7V5Zm10 0 10 7-10 7V5Z"/></svg></button>
 
   </div>
-  <div class="tools"><button type="button" class="secondary" id="clean">全て終了</button><label class="seekbar-option"><input type="checkbox" id="bar-visible" checked aria-label="上部バーを常時表示">バー常時表示</label><label class="seekbar-option"><input type="checkbox" id="seekbar-visible" checked>シークバー</label><button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button><button type="button" class="secondary" id="fullscreen" aria-label="全画面" title="全画面">全画面</button></div>
+  <div class="utilities">
+    <div class="timing" role="group" aria-label="シーク秒数">
+      <div class="skip-field">
+        <label for="seconds">移動秒数</label>
+        <input id="seconds" type="number" min="1" step="1" value="10">
+        <div class="stepper-buttons">
+          <button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす"></button>
+          <button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす"></button>
+        </div>
+      </div>
+      <div class="skip-field">
+        <label for="wheel-seconds">ホイール秒数</label>
+        <input id="wheel-seconds" type="number" min="1" step="1" value="10">
+        <div class="stepper-buttons">
+          <button type="button" id="wheel-seconds-up" aria-label="ホイール秒数を5秒増やす"></button>
+          <button type="button" id="wheel-seconds-down" aria-label="ホイール秒数を5秒減らす"></button>
+        </div>
+      </div>
+    </div>
+    <div class="tools">
+      <label class="seekbar-option"><input type="checkbox" id="bar-visible" checked aria-label="上部バーを常時表示">バー常時表示</label>
+      <label class="seekbar-option"><input type="checkbox" id="seekbar-visible" checked>シークバー</label>
+      <button type="button" class="secondary" id="settings-toggle" aria-expanded="false" aria-controls="settings">設定</button>
+      <button type="button" class="secondary" id="fullscreen" aria-label="全画面" title="全画面">全画面</button>
+    </div>
+  </div>
 <aside class="settings" id="settings" aria-label="再生設定" hidden>
   <div class="settings-head"><h2>設定</h2><button class="secondary" id="settings-close" type="button" aria-label="設定を閉じる">×</button></div>
   <section>
     <p class="metadata" id="dimensions"></p>
     <p class="count" id="count"></p>
-  <div class="timing">
-    <div class="field skip-field"><label for="seconds">移動秒数</label><div class="stepper"><input id="seconds" aria-label="移動秒数" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="seconds-up" aria-label="移動秒数を5秒増やす">▲</button><button type="button" id="seconds-down" aria-label="移動秒数を5秒減らす">▼</button></div></div></div>
-    <div class="field skip-field"><label for="wheel-seconds">ホイール秒数</label><div class="stepper"><input id="wheel-seconds" aria-label="ホイール秒数" type="number" min="1" step="1" value="10"><div class="stepper-buttons"><button type="button" id="wheel-seconds-up" aria-label="ホイール秒数を5秒増やす">▲</button><button type="button" id="wheel-seconds-down" aria-label="ホイール秒数を5秒減らす">▼</button></div></div></div>
-  </div>
     <div class="folder-row"><label class="field">動画フォルダー<input id="video-folder" type="text" value="サンプル動画"></label><button class="secondary" id="browse" type="button">参照…</button></div>
     <label class="field">名前の絞り込み<input id="filter" type="text" aria-describedby="filter-error" spellcheck="false"></label>
     <p class="filter-error" id="filter-error" role="alert" hidden></p>
